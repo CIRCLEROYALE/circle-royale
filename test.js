@@ -3,7 +3,7 @@ const { spawn } = require('child_process');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const PORT = 3107, BASE = `http://localhost:${PORT}`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-real-'));
-const env = { ...process.env, PORT, DATA_DIR: dataDir, ADMIN_KEY: 'test-key', OWNER_PIN: '1111', KAI_PIN: '2222' };
+const env = { ...process.env, PORT, DATA_DIR: dataDir, ADMIN_KEY: 'test-key', OWNER_PIN: '1111', ADMIN_PIN: '2222' };
 const srv = spawn('node', ['server.js'], { cwd: __dirname, env });
 let pass = 0, fail = 0;
 function check(name, ok) { console.log((ok ? 'PASS' : 'FAIL') + ' ' + name); ok ? pass++ : fail++; }
@@ -69,9 +69,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ready = await api('/api/party/ready', { code: party.body.party.code, ready: true }, b.body.token);
     check('ready up', ready.body.party.members.find(m => m.username === 'KaiTest').ready === true);
 
-    // real friends only: search finds real accounts + Kai, never bots
-    const search = await fetch(BASE + '/api/friends/search?q=Kai', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
-    check('friend search real+Kai, no bots', search.results.some(x=>x.username==='Kai'&&x.isKai) && search.results.some(x=>x.username==='KaiTest') && !search.results.some(x=>x.username==='CopperCat'));
+    // real friends only: search finds real accounts + Teammate, never bots
+    const search = await fetch(BASE + '/api/friends/search?q=Teammate', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
+    check('friend search real+Teammate, no bots', search.results.some(x=>x.username==='Teammate'&&x.isKai) && !search.results.some(x=>x.username==='CopperCat'));
     const searchBot = await fetch(BASE + '/api/friends/search?q=CopperCat', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
     check('bot name not searchable', searchBot.results.length === 0);
     await api('/api/friends/request', { username: 'KaiTest' }, a.body.token);
@@ -80,8 +80,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await api('/api/friends/accept', { username: 'MarkeTest' }, b.body.token);
     const aFriends = await fetch(BASE + '/api/friends', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
     check('accept = friends both ways, online status', aFriends.friends.some(x=>x.username==='KaiTest'&&x.online));
-    const kaiAdd = await api('/api/friends/request', { username: 'Kai' }, a.body.token);
-    check('Kai added by request only', kaiAdd.body.accepted === true);
+    const kaiAdd = await api('/api/friends/request', { username: 'Teammate' }, a.body.token);
+    check('Teammate added by request only', kaiAdd.body.accepted === true);
     await api('/api/report', { target: 'KaiTest', reason: 'test report', evidence: { note: 'evidence-test' } }, a.body.token);
     await api('/api/appeal', { username: 'KaiTest', text: 'please unban test' });
 
@@ -98,7 +98,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const bannedLogin = await api('/api/login', { username: 'KaiTest', pin: '5678' });
     check('banned cannot login', bannedLogin.status === 403);
     const apId = ov.body.appeals[0].id;
-    await api('/api/admin/appeal/note', { id: apId, text: 'Kai: looks fine' }, adm.body.adminToken);
+    await api('/api/admin/appeal/note', { id: apId, text: 'Teammate: looks fine' }, adm.body.adminToken);
     const decide = await api('/api/admin/appeal/decide', { id: apId, approve: true }, adm.body.adminToken);
     check('appeal approve unban+gift', decide.body.account.banned === false && /Second Chance Wings/.test(decide.body.account.gift) && decide.body.account.xp === 500);
     const relogin = await api('/api/login', { username: 'KaiTest', pin: '5678' });

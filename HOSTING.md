@@ -20,7 +20,7 @@ allow mic on localhost or https — that's why voice needs hosting).
 | **Railway** | Trial credit, then paid (~$5/mo) | No | Yes with a Volume | Needs payment method → **Mom's account/card, her yes first** |
 | **Fly.io** | Pay-as-you-go, tiny app ≈ a few $/mo | Can auto-stop | Yes with a Volume (config included) | Needs payment method → Mom; more technical (CLI) |
 
-**Kai's call:** start on **Render free** to prove friends can join from
+**Teammate's call:** start on **Render free** to prove friends can join from
 their houses. When accounts need to be permanent, move to Railway or
 Render + persistent disk — that step needs Mom, because payment
 accounts must be hers (Marke' is under 18). Never put a card on a
@@ -32,7 +32,7 @@ knowledge now — the server **refuses to start in production** with
 them. Pick:
 - `OWNER_PIN` — Marke's Owner PIN, 4–8 digits, not 1111, not his
   birthday, not reused anywhere
-- `KAI_PIN` — Kai Admin PIN, 4–8 digits, not 2222
+- `ADMIN_PIN` — Admin PIN, 4–8 digits, not 2222
 - `ADMIN_KEY` — 16+ random characters (mash the keyboard)
 These go ONLY into the host's Environment settings page. Never into
 git, never into chat, never in a screenshot.
@@ -42,7 +42,7 @@ git, never into chat, never in a screenshot.
 2. render.com → sign up (GitHub login is easiest).
 3. **New → Web Service** → connect the `circle-royale` repo.
    Render reads `render.yaml` automatically.
-4. **Environment** tab → add `OWNER_PIN`, `KAI_PIN`, `ADMIN_KEY`
+4. **Environment** tab → add `OWNER_PIN`, `ADMIN_PIN`, `ADMIN_KEY`
    (values from the secrets step). `NODE_ENV=production` is already
    in the blueprint.
 5. **Create Web Service** → wait for "Live".
@@ -62,7 +62,7 @@ or move to Railway.
 1. railway.com → sign up. Payment method = **Mom's, with her yes**.
 2. **New Project → Deploy from GitHub repo** → pick `circle-royale`.
    `railway.json` sets start command + `/health` check.
-3. **Variables** tab → `NODE_ENV=production`, `OWNER_PIN`, `KAI_PIN`,
+3. **Variables** tab → `NODE_ENV=production`, `OWNER_PIN`, `ADMIN_PIN`,
    `ADMIN_KEY`.
 4. **Volume**: project → New → Volume, mount path `/data`, then add
    variable `DATA_DIR=/data`. This is what makes accounts permanent.
@@ -72,8 +72,8 @@ or move to Railway.
 Config is ready (`fly.toml`, volume + HTTPS + health check).
 Needs Fly account + payment method (Mom) and their CLI:
 `fly launch --no-deploy`, `fly volumes create cr_data --size 1`,
-`fly secrets set OWNER_PIN=... KAI_PIN=... ADMIN_KEY=...`, `fly deploy`.
-Do this one with Kai walking you through it live.
+`fly secrets set OWNER_PIN=... ADMIN_PIN=... ADMIN_KEY=...`, `fly deploy`.
+Do this one with Teammate walking you through it live.
 
 ## GitHub steps (needed for Render/Railway)
 1. github.com → sign up / log in → **New repository** →
@@ -95,7 +95,7 @@ Do this one with Kai walking you through it live.
       (Render free: NO — expected. Railway/Fly with volume: YES.)
 
 ## Security checklist
-- [ ] New OWNER_PIN / KAI_PIN / ADMIN_KEY set on host (server blocks defaults in production)
+- [ ] New OWNER_PIN / ADMIN_PIN / ADMIN_KEY set on host (server blocks defaults in production)
 - [ ] Secrets only in host Environment page — not git/chat/screenshots
 - [ ] `data/` (accounts.json, moderation.json) never committed or shared
 - [ ] Repo private, or public only after checking no secrets/data inside

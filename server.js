@@ -1,9 +1,9 @@
-// CIRCLE ROYALE — REAL GAME Step 2 server
+// CIRCLE ROYALE server
 // Real accounts, presence/lobby, party rooms, chat, WebRTC voice signaling,
 // real Admin HQ data (accounts/reports/appeals/audit auto from this server).
 // Zero dependencies: Node built-ins only. Run: node server.js
-// Step 2: real match sync. Friends: real server accounts only (no bot directory). (queue/bot-fill/staging/Jetcar/positions/
-// shooting/health/circle/loot seed). Step 3: hosting/publish.
+// Real match sync (queue/bot-fill/staging/Jetcar/positions/shooting/health/circle/loot seed).
+// Friends: real server accounts only (no bot directory).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -16,10 +16,10 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 // Local defaults exist ONLY for Marke's PC test; production refuses them.
 const ADMIN_KEY = process.env.ADMIN_KEY || 'change-me-admin-key';
 const OWNER_PIN = process.env.OWNER_PIN || '1111';   // Marke' — CHANGE before hosting
-const KAI_PIN = process.env.KAI_PIN || '2222';       // Kai Admin — CHANGE before hosting
-if (IS_PROD && (ADMIN_KEY === 'change-me-admin-key' || OWNER_PIN === '1111' || KAI_PIN === '2222'
-  || ADMIN_KEY.length < 16 || !/^\d{4,8}$/.test(OWNER_PIN) || !/^\d{4,8}$/.test(KAI_PIN))) {
-  console.error('Refusing to start in production: set OWNER_PIN, KAI_PIN (4-8 digits, not defaults) and ADMIN_KEY (16+ chars) as environment variables on the host. See HOSTING.md.');
+const ADMIN_PIN = process.env.ADMIN_PIN || process.env.KAI_PIN || '2222'; // legacy env fallback       // Admin — CHANGE before hosting
+if (IS_PROD && (ADMIN_KEY === 'change-me-admin-key' || OWNER_PIN === '1111' || ADMIN_PIN === '2222'
+  || ADMIN_KEY.length < 16 || !/^\d{4,8}$/.test(OWNER_PIN) || !/^\d{4,8}$/.test(ADMIN_PIN))) {
+  console.error('Refusing to start in production: set OWNER_PIN, ADMIN_PIN (4-8 digits, not defaults) and ADMIN_KEY (16+ chars) as environment variables on the host. See HOSTING.md.');
   process.exit(1);
 }
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -33,13 +33,15 @@ function save(f, o) { fs.writeFileSync(f, JSON.stringify(o, null, 2)); }
 
 let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps display case)
 let moderation = load(MOD_FILE, { reports: [], appeals: [], audit: [] });
-for (const a of Object.values(accounts)) ensureAccount(a);
+for (const a of Object.values(accounts)) { ensureAccount(a);
+  for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked'])
+    a[k] = a[k].map(n => n === 'Kai' ? 'Teammate' : n); }
 function ensureAccount(a){ if(!a) return a;
   for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked','history']) if(!Array.isArray(a[k])) a[k]=[];
   a.level=a.level||1; a.xp=a.xp||0; a.wins=a.wins||0; a.elims=a.elims||0; a.matches=a.matches||0; a.warnings=a.warnings||0; return a; }
 if (!moderation.audit) moderation.audit = [];
 const sessions = new Map();      // token -> username (display)
-const adminSessions = new Map(); // token -> {role:'Owner'|'Kai Admin', name}
+const adminSessions = new Map(); // token -> {role:'Owner'|'Admin', name}
 const presence = new Map();      // username -> {username,lastSeen,room,party,ready}
 const parties = new Map();       // code -> {code,leader,members:Map(username->{username,ready})}
 const clients = new Set();       // SSE {res,room,playerId,username}
@@ -106,8 +108,8 @@ function broadcastUser(username,type,data){const msg=`event: ${type}\ndata: ${JS
 function relationOf(me,name){ if(!me) return 'none'; if(me.username===name) return 'self';
   if((me.blocked||[]).includes(name)) return 'blocked'; if((me.friends||[]).includes(name)) return 'friend';
   if((me.friendRequestsIn||[]).includes(name)) return 'in'; if((me.friendRequestsOut||[]).includes(name)) return 'out'; return 'none';}
-function friendView(me,name){ if(name==='Kai') return {username:'Kai',level:17,xp:0,wins:0,elims:0,online:true,isKai:true,
-    status:'Online — Admin teammate',relation:relationOf(me,'Kai')};
+function friendView(me,name){ if(name==='Teammate') return {username:'Teammate',level:17,xp:0,wins:0,elims:0,online:true,isKai:true,
+    status:'Online — Admin teammate',relation:relationOf(me,'Teammate')};
   const a=findAccount(name); if(!a) return null; const on=presence.has(a.username);
   return {username:a.username,level:a.level,xp:a.xp,wins:a.wins,elims:a.elims,matches:a.matches||0,online:on,
     status:on?'Online — in lobby':'Offline',lastLogin:a.lastLogin||null,relation:relationOf(me,a.username)};}
@@ -116,7 +118,7 @@ function friendsState(me){ ensureAccount(me); const map=arr=>arr.map(n=>friendVi
 function pushHistory(a,entry){ ensureAccount(a); a.history.unshift({at:Date.now(),...entry}); a.history=a.history.slice(0,100);}
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
-// ---- STEP 2: REAL MATCH SYNC ----
+// ---- REAL MATCH SYNC ----
 // Queue (30s -> bot-fill to 100) -> staging -> Jetcar -> play.
 // Server is authoritative for: roster/bot-fill, loot seed, Jetcar
 // route/timing, circle phases + storm damage, real-vs-real shooting
@@ -292,12 +294,13 @@ const server = http.createServer(async (req, res) => {
     let dataOk = true;
     try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
     return sendJson(res, dataOk ? 200 : 503,
-      { ok: dataOk, game: 'CIRCLE ROYALE', step: 3, friends: 'real-accounts-only', uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
+      { ok: dataOk, game: 'CIRCLE ROYALE', friends: 'real-accounts-only', uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
   }
 
-  // ---- static pages: launcher /, game /game.html, HQ /admin.html ----
+  // ---- static pages: game at /, HQ /admin.html ----
   if (req.method === 'GET' && !p.startsWith('/api/')) {
-    const rel = p === '/' ? 'index.html' : p.slice(1);
+    if (p === '/index.html') { res.writeHead(302, { Location: '/' }); return res.end(); }
+    const rel = p === '/' ? 'game.html' : p.slice(1);
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
       return sendJson(res, 404, { error: 'Not found' });
@@ -377,14 +380,14 @@ const server = http.createServer(async (req, res) => {
       if (q.length < 2) return sendJson(res, 200, { results: [] });
       const results = Object.values(accounts).filter(a => a.username !== u && a.username.toLowerCase().includes(q))
         .sort((a,b)=>a.username.localeCompare(b.username)).slice(0,20).map(a=>friendView(me,a.username));
-      if ('kai'.includes(q) || q.includes('kai')) results.unshift(friendView(me,'Kai'));
+      if ('teammate'.includes(q) || q.includes('teammate') || 'admin'.includes(q)) results.unshift(friendView(me,'Teammate'));
       return sendJson(res, 200, { results });
     }
     const targetName = String(body.username || '').trim();
-    const isKai = targetName === 'Kai';
+    const isKai = targetName === 'Teammate';
     const target = isKai ? null : ensureAccount(findAccount(targetName));
     if (!isKai && !target) return sendJson(res, 404, { error: 'No account with that username' });
-    const tName = isKai ? 'Kai' : target.username;
+    const tName = isKai ? 'Teammate' : target.username;
     if (tName === u) return sendJson(res, 400, { error: "That's you!" });
     const saveBoth = () => { save(ACCOUNTS_FILE, accounts);
       broadcastUser(u,'friends',friendsState(me)); if(target) broadcastUser(tName,'friends',friendsState(target)); };
@@ -397,7 +400,7 @@ const server = http.createServer(async (req, res) => {
         rm(me.friendRequestsIn,tName); if(target) rm(target.friendRequestsOut,u);
         me.friends.push(tName); if(target) target.friends.push(u); saveBoth();
         return sendJson(res,200,{ok:true,accepted:true,state:friendsState(me)}); }
-      if (isKai) { me.friends.push('Kai'); saveBoth(); audit(u,'friend-add-kai','Kai','Kai added by request (not auto)');
+      if (isKai) { me.friends.push('Teammate'); saveBoth(); audit(u,'friend-add-kai','Teammate','Teammate added by request (not auto)');
         return sendJson(res,200,{ok:true,accepted:true,state:friendsState(me)}); }
       if (!me.friendRequestsOut.includes(tName)) me.friendRequestsOut.push(tName);
       if (!target.friendRequestsIn.includes(u)) target.friendRequestsIn.push(u);
@@ -668,13 +671,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // ---- Admin HQ (real): login Owner/Kai PIN + admin key, then data auto from DB ----
+  // ---- Admin HQ (real): login Owner/Admin PIN + admin key, then data auto from DB ----
   if (p === '/api/admin/login' && req.method === 'POST') {
     const body = await readBody(req);
     if (body.adminKey !== ADMIN_KEY) return sendJson(res, 401, { error: 'Bad admin key' });
     let admin = null;
     if (body.role === 'Owner' && body.pin === OWNER_PIN) admin = { role: 'Owner', name: "Marke'" };
-    if (body.role === 'Kai Admin' && body.pin === KAI_PIN) admin = { role: 'Kai Admin', name: 'Kai' };
+    if (body.role === 'Admin' && body.pin === ADMIN_PIN) admin = { role: 'Admin', name: 'Admin' };
     if (!admin) return sendJson(res, 401, { error: 'Wrong role PIN' });
     const token = crypto.randomBytes(16).toString('hex'); adminSessions.set(token, admin);
     audit(admin.name, 'admin-login', admin.role, '');
@@ -743,7 +746,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`CIRCLE ROYALE REAL Step 2: http://localhost:${PORT} (host ${HOST}, ${IS_PROD ? 'production' : 'local'}, data ${DATA})`);
+  console.log(`CIRCLE ROYALE: http://localhost:${PORT} (host ${HOST}, ${IS_PROD ? 'production' : 'local'}, data ${DATA})`);
   console.log(`Game: http://localhost:${PORT}/game.html   Admin HQ: http://localhost:${PORT}/admin.html`);
   console.log('Second tab = second real player. Same Wi-Fi: http://<this-PC-IP>:' + PORT);
 });

@@ -5,7 +5,7 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const PORT = 3108, BASE = `http://localhost:${PORT}`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-match-'));
 const env = { ...process.env, PORT, DATA_DIR: dataDir, ADMIN_KEY: 'test-key',
-  OWNER_PIN: '1111', KAI_PIN: '2222',
+  OWNER_PIN: '1111', ADMIN_PIN: '2222',
   MATCH_QUEUE_MS: '700', MATCH_STAGING_MS: '700', MATCH_JETCAR_MS: '700' };
 const srv = spawn('node', ['server.js'], { cwd: __dirname, env });
 let pass = 0, fail = 0;

@@ -62,14 +62,14 @@ Loot placement uses the shared seed for its seeded part.
    localhost — full voice for everyone comes with HTTPS hosting (Step 3).
 8. **Admin HQ:** open **http://localhost:3000/admin.html**
    - Marke': role **Owner**, PIN `1111`
-   - Kai: role **Kai Admin**, PIN `2222`
+   - Teammate: role **Admin**, PIN `2222`
    - Admin key: `change-me-admin-key`
    Accounts/reports/appeals appear automatically. Ban/unban/warn, confirm or
    dismiss reports, discuss appeals, approve = unban + Second Chance Wings
    gift + 500 XP, deny = stays banned. Everything audit-logged.
 9. **Change the secrets before hosting** (PowerShell):
    ```
-   $env:OWNER_PIN="yourpin"; $env:KAI_PIN="kaipin"; $env:ADMIN_KEY="long-secret"; node server.js
+   $env:OWNER_PIN="yourpin"; $env:ADMIN_PIN="kaipin"; $env:ADMIN_KEY="long-secret"; node server.js
    ```
 
 ## Hosting (Step 3 prep)
@@ -98,4 +98,4 @@ official developer programs. Don't reuse a real password as your PIN.
 
 
 ## Update: real friends + Admin HQ profiles
-Friends ADD searches real server accounts only (no bot directory). Kai appears in search as an Admin teammate and is added only by request — never auto-added. Admin HQ: click any account for profile (level/XP/wins/elims/online/last login/friends/history/reports/appeals), report evidence, and Live Matches tab.
+Friends ADD searches real server accounts only (no bot directory). Teammate appears in search as an Admin teammate and is added only by request — never auto-added. Admin HQ: click any account for profile (level/XP/wins/elims/online/last login/friends/history/reports/appeals), report evidence, and Live Matches tab.
