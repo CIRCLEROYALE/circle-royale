@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive">
 <title>CIRCLE ROYALE Admin HQ — REAL</title>
 <style>
 *{box-sizing:border-box}body{font-family:system-ui;background:#0b1026;color:#fff;margin:0;padding:16px}
@@ -13,13 +13,17 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 <h1>🏢 CIRCLE ROYALE Admin HQ <span class="badge">REAL MODE — live server data</span></h1>
 <p>Accounts, reports, and appeals below come <b>automatically</b> from the game server database. No sync codes.</p>
 <div id="login" class="card">
+  <h3>Owner / Admin sign in</h3>
   <select id="role"><option>Owner</option><option>Admin</option></select>
   <input id="pin" type="password" placeholder="Role PIN" inputmode="numeric">
   <input id="key" type="password" placeholder="Admin key">
   <button onclick="adminLogin()">Sign in to HQ</button>
+  <h3>Staff sign in (Manager / Employee)</h3>
+  <p>Use the email + code Marke' sent you. No admin key needed.</p>
+  <input id="staffEmail" type="email" placeholder="Staff email" autocomplete="username">
+  <input id="staffCode" type="password" placeholder="Staff code (CR-XXXX-XXXX)" autocomplete="current-password">
+  <button class="alt" onclick="staffLogin()">Sign in as staff</button>
   <p id="msg"></p>
-  <p>Sign in with your Owner or Admin credentials.<br>
-  Set real ones when starting server: <code>OWNER_PIN=xxxx ADMIN_PIN=yyyy ADMIN_KEY=secret node server.js</code> (Windows PowerShell: <code>$env:OWNER_PIN="xxxx"; $env:ADMIN_PIN="yyyy"; $env:ADMIN_KEY="secret"; node server.js</code>)</p>
 </div>
 <div id="hq" style="display:none">
   <p>Signed in: <b id="who"></b> <button class="alt" onclick="refresh()">↻ Refresh</button> <span id="counts"></span></p>
@@ -28,17 +32,20 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
     <button onclick="tab('reports',this)">Reports</button>
     <button onclick="tab('appeals',this)">Appeals</button>
     <button onclick="tab('matches',this)">Live Matches</button>
+    <button id="staffTabBtn" onclick="tab('staff',this)">Staff</button>
     <button onclick="tab('audit',this)">Audit Log</button>
   </div>
   <div id="accounts" class="card"></div>
   <div id="reports" class="card" style="display:none"></div>
   <div id="appeals" class="card" style="display:none"></div>
   <div id="matches" class="card" style="display:none"></div>
+  <div id="staff" class="card" style="display:none"></div>
   <div id="audit" class="card" style="display:none"></div>
   <div id="profile" class="card" style="display:none"></div>
 </div>
 <script>
-let adminToken=null,data=null;
+let adminToken=null,data=null,me=null,refreshTimer=null,lastStaffCodeHtml='';
+const can=perm=>!!(me&&me.permissions&&me.permissions.includes(perm));
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:body?JSON.stringify(body):undefined});return r.json();}
@@ -46,27 +53,55 @@ async function adminLogin(){
   const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({role:$('role').value,pin:$('pin').value,adminKey:$('key').value})}).then(x=>x.json());
   if(r.error){$('msg').className='err';$('msg').textContent=r.error;return;}
-  adminToken=r.adminToken;$('who').textContent=r.admin.name+' ('+r.admin.role+')';
-  $('login').style.display='none';$('hq').style.display='block';refresh();setInterval(refresh,15000);
+  enterHq(r);
 }
-function tab(id,btn){for(const t of ['accounts','reports','appeals','matches','audit'])$(t).style.display=t===id?'block':'none';
+async function staffLogin(){
+  const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({email:$('staffEmail').value.trim(),code:$('staffCode').value.trim()})}).then(x=>x.json());
+  if(r.error){$('msg').className='err';$('msg').textContent=r.error;return;}
+  enterHq(r);
+}
+function enterHq(r){
+  adminToken=r.adminToken;me=r.admin;
+  $('who').textContent=r.admin.name+' ('+r.admin.role+')'+(r.admin.email?' • '+r.admin.email:'');
+  $('login').style.display='none';$('hq').style.display='block';
+  refresh();clearInterval(refreshTimer);refreshTimer=setInterval(refresh,3000);
+}
+function tab(id,btn){for(const t of ['accounts','reports','appeals','matches','staff','audit'])$(t).style.display=t===id?'block':'none';
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');}
-async function refresh(){data=await api('/api/admin/overview');if(data.error)return;
+async function refresh(){if(document.hidden)return;data=await api('/api/admin/overview');if(data.error)return;
+  if(data.me)me=data.me;
+  $('staffTabBtn').style.display=can('staffView')?'':'none';
   $('counts').textContent='Accounts '+data.accounts.length+' • Online '+data.online.length+' • Open reports '+data.reports.filter(r=>r.status==='open').length+' • Pending appeals '+data.appeals.filter(a=>a.status==='pending').length;
   $('accounts').innerHTML='<h3>Accounts (auto from server)</h3>'+(data.accounts.length?'<table><tr><th>User</th><th>Level/XP</th><th>Wins/Elims</th><th>Status</th><th>Warnings</th><th>Gift</th><th>Actions</th></tr>'+
     data.accounts.map(a=>'<tr><td><b>'+esc(a.username)+'</b>'+(a.online?' 🟢':'')+'</td><td>Lv '+a.level+' • '+a.xp+' XP</td><td>'+a.wins+' / '+a.elims+'</td><td>'+(a.banned?'⛔ BANNED '+esc(a.banReason||''):'✅ Active')+'</td><td>'+a.warnings+'</td><td>'+esc(a.gift||'—')+'</td><td>'+
-    (a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>')+
-    ' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button></td></tr>').join('')+'</table>':'<p>No accounts yet — create one in the game and it pops up here automatically.</p>');
+    (can('ban')?(a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>'):'')+
+    (can('warn')?' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button>':'')+'</td></tr>').join('')+'</table>':'<p>No accounts yet — create one in the game and it pops up here automatically.</p>');
   $('reports').innerHTML='<h3>Reports — click a name for profile</h3>'+(data.reports.length?data.reports.map(r=>'<div class="card"><button class="ghost" onclick="showProfile(\''+esc(r.target)+'\')">'+esc(r.target)+'</button> reported by <button class="ghost" onclick="showProfile(\''+esc(r.by)+'\')">'+esc(r.by)+'</button> — '+esc(r.reason)+' <i>('+esc(r.status)+')</i><br><small>'+new Date(r.at).toLocaleString()+(r.matchId?' • Match '+esc(r.matchId):'')+(r.resolvedBy?' • Resolved by '+esc(r.resolvedBy):'')+'</small>'+
     (r.evidence?'<details><summary>Evidence</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.evidence,null,2))+'</pre></details>':'<p><small>No evidence attached</small></p>')+
-    (r.status==='open'?'<button class="alt" onclick="resolveReport(\''+r.id+'\',\'confirmed\')">Confirm</button> <button class="ghost" onclick="resolveReport(\''+r.id+'\',\'dismissed\')">Dismiss</button>':'')+'</div>').join(''):'<p>No reports</p>');
-  $('appeals').innerHTML='<h3>Ban Appeals — Marke + Teammate decide together</h3>'+(data.appeals.length?data.appeals.map(a=>'<div class="card"><b>'+esc(a.username)+'</b> <i>('+esc(a.status)+')</i><p>'+esc(a.text)+'</p>'+
+    (r.notes||[]).map(n=>'<p>💬 <b>'+esc(n.by)+':</b> '+esc(n.text)+'</p>').join('')+
+    '<input id="rnote-'+r.id+'" placeholder="Report note"><button class="ghost" onclick="reportNote(\''+r.id+'\')">Add note</button> '+
+    (r.status==='open'&&can('reportResolve')?'<button class="alt" onclick="resolveReport(\''+r.id+'\',\'confirmed\')">Confirm</button> <button class="ghost" onclick="resolveReport(\''+r.id+'\',\'dismissed\')">Dismiss</button>':'')+'</div>').join(''):'<p>No reports</p>');
+  $('appeals').innerHTML='<h3>Ban Appeals — Owner/Admin decide together</h3>'+(data.appeals.length?data.appeals.map(a=>'<div class="card"><b>'+esc(a.username)+'</b> <i>('+esc(a.status)+')</i><p>'+esc(a.text)+'</p>'+
     (a.notes||[]).map(n=>'<p>💬 <b>'+esc(n.by)+':</b> '+esc(n.text)+'</p>').join('')+
     (a.status==='pending'?'<input id="note-'+a.id+'" placeholder="Discussion note"><button class="ghost" onclick="note(\''+a.id+'\')">Add note</button> '+
-    '<button class="alt" onclick="decide(\''+a.id+'\',true)">✅ Approve: unban + free gift</button> '+
-    '<button class="danger" onclick="decide(\''+a.id+'\',false)">⛔ Deny: stays banned</button>':'')+'</div>').join(''):'<p>No appeals</p>');
-  $('matches').innerHTML='<h3>Live Matches</h3>'+((data.matches||[]).length?data.matches.map(m=>'<div class="card"><b>'+esc(m.id)+'</b> • '+esc(m.mode)+' • '+esc(m.phase)+' • '+m.real+' real + '+m.bots+' bots'+(m.winner?' • Winner '+esc(m.winner):'')+
+    (can('appealDecide')?'<button class="alt" onclick="decide(\''+a.id+'\',true)">✅ Approve: unban + free gift</button> '+
+    '<button class="danger" onclick="decide(\''+a.id+'\',false)">⛔ Deny: stays banned</button>':'<i>Owner/Admin decide appeals</i>'):'')+'</div>').join(''):'<p>No appeals</p>');
+  $('matches').innerHTML='<h3>Live Matches <small>(auto-refresh 3s — leaving removes you instantly)</small></h3>'+((data.matches||[]).length?data.matches.map(m=>'<div class="card"><b>'+esc(m.id)+'</b> • '+esc(m.label||m.mode)+' • '+esc(m.phase)+' • '+m.real+' real + '+m.bots+' bots • updated '+Math.max(0,Math.round((Date.now()-(m.lastActivity||m.createdAt))/1000))+'s ago'+(m.winner?' • Winner '+esc(m.winner):'')+
     ((m.players||[]).length?'<table><tr><th>Player</th><th>Team</th><th>HP/Shield</th><th>Elims</th><th>Status</th></tr>'+m.players.map(pl=>'<tr><td><button class="ghost" onclick="showProfile(\''+esc(pl.username)+'\')">'+esc(pl.username)+'</button></td><td>'+pl.team+'</td><td>'+pl.hp+' / '+pl.shield+'</td><td>'+pl.elims+'</td><td>'+(pl.alive?(pl.knocked?'Knocked':'Alive'):'Eliminated')+'</td></tr>').join('')+'</table>':'')+'</div>').join(''):'<p>No live matches</p>');
+  $('staff').innerHTML='<h3>Staff accounts</h3>'+
+   (can('staffManage')?'<p>Owner only: create a Manager/Employee, then send them the email + code shown <b>once</b>.</p>'+
+    '<input id="newStaffEmail" type="email" placeholder="Employee email"><input id="newStaffName" placeholder="Name (optional)">'+
+    '<select id="newStaffRole"><option>Employee</option><option>Manager</option></select>'+
+    '<button onclick="createStaff()">Create staff account</button><div id="staffCodeOut">'+lastStaffCodeHtml+'</div>'
+    :'<p>Only the Owner creates/manages staff accounts.</p>')+
+   ((data.staff||[]).length?'<table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr>'+
+    data.staff.map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.email)+'</td><td>'+esc(x.role)+'</td><td>'+(x.disabled?'⛔ Disabled':'✅ Active')+'</td><td>'+(x.lastLogin?new Date(x.lastLogin).toLocaleString():'never')+'</td><td>'+
+    (can('staffManage')?'<button class="ghost" onclick="staffAction(\'disable\',\''+x.id+'\','+(!x.disabled)+')">'+(x.disabled?'Enable':'Disable')+'</button> '+
+     '<button class="alt" onclick="staffAction(\'reset\',\''+x.id+'\')">Reset code</button> '+
+     '<button class="danger" onclick="staffAction(\'delete\',\''+x.id+'\')">Delete</button>':'')+'</td></tr>').join('')+'</table>'
+    :'<p>No staff accounts yet.</p>')+
+   '<p><small>Manager: reports/appeals notes + resolve reports + warn. No bans, no appeal decisions, no staff creation.<br>Employee: view + report/appeal notes only.</small></p>';
   $('audit').innerHTML='<h3>Audit Log</h3>'+(data.audit.length?data.audit.map(x=>'<p>'+new Date(x.at).toLocaleString()+' • <b>'+esc(x.by)+'</b> '+esc(x.action)+' → '+esc(x.target)+' '+esc(x.detail)+'</p>').join(''):'<p>Empty</p>');
 }
 function showProfile(username){const a=(data.accounts||[]).find(x=>x.username===username);
@@ -81,13 +116,25 @@ function showProfile(username){const a=(data.accounts||[]).find(x=>x.username===
    '<h4>Ban / warning history</h4>'+((a.history||[]).length?a.history.map(h=>'<p>'+new Date(h.at).toLocaleString()+' • '+esc(h.type)+' by '+esc(h.by)+': '+esc(h.reason||'')+'</p>').join(''):'<p>Clean history</p>')+
    '<h4>Reports against them</h4>'+repList(a.reportsAgainst)+'<h4>Reports they filed</h4>'+repList(a.reportsBy)+
    '<h4>Appeals</h4>'+((a.appeals||[]).length?a.appeals.map(x=>'<p>'+esc(x.status)+': '+esc(x.text)+'</p>').join(''):'<p>None</p>')+
-   (a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>')+
-   ' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button> <button class="ghost" onclick="document.getElementById(\'profile\').style.display=\'none\'">Close profile</button>';
+   (can('ban')?(a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>'):'')+
+   (can('warn')?' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button>':'')+' <button class="ghost" onclick="document.getElementById(\'profile\').style.display=\'none\'">Close profile</button>';
   el.scrollIntoView();}
 async function ban(username,banned){const reason=banned?prompt('Ban reason?','Banned by Admin HQ'):'';if(banned&&reason===null)return;
-  await api('/api/admin/ban',{username,banned,reason});refresh();}
-async function warn(username){await api('/api/admin/warn',{username,reason:prompt('Warning reason?','Warning')||''});refresh();}
-async function resolveReport(id,status){await api('/api/admin/report/resolve',{id,status});refresh();}
+  const r=await api('/api/admin/ban',{username,banned,reason});if(r.error)alert(r.error);refresh();}
+async function warn(username){const r=await api('/api/admin/warn',{username,reason:prompt('Warning reason?','Warning')||''});if(r.error)alert(r.error);refresh();}
+async function resolveReport(id,status){const r=await api('/api/admin/report/resolve',{id,status});if(r.error)alert(r.error);refresh();}
+async function reportNote(id){const r=await api('/api/admin/report/note',{id,text:$('rnote-'+id).value});if(r.error)alert(r.error);refresh();}
+function showStaffCode(r){const el=$('staffCodeOut');if(!el)return;
+  lastStaffCodeHtml='<div class="card"><b>Send this to them now — code shown once:</b><p>'+esc(r.sendText)+'</p></div>';
+  el.innerHTML='<div class="card"><b>Send this to them now — code shown once:</b><p>'+esc(r.sendText)+'</p>'+
+   '<button class="alt" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+esc(r.sendText).replace(/'/g,"\\'")+'\')">Copy message</button></div>';}
+async function createStaff(){const r=await api('/api/admin/staff/create',{email:$('newStaffEmail').value.trim(),name:$('newStaffName').value.trim(),role:$('newStaffRole').value});
+  if(r.error){alert(r.error);return;} await refresh();showStaffCode(r);}
+async function staffAction(action,id,disabled){
+  if(action==='delete'&&!confirm('Delete this staff account? They lose HQ access immediately.'))return;
+  if(action==='reset'&&!confirm('Reset their code? Old code stops working immediately.'))return;
+  const r=await api('/api/admin/staff/'+action,{id,disabled});
+  if(r.error){alert(r.error);return;} await refresh();if(r.code)showStaffCode(r);}
 async function note(id){await api('/api/admin/appeal/note',{id,text:$('note-'+id).value});refresh();}
 async function decide(id,approve){if(!confirm(approve?'Approve appeal? Player unbanned + Second Chance Wings + 500 XP.':'Deny appeal? Player stays banned.'))return;
   await api('/api/admin/appeal/decide',{id,approve});refresh();}

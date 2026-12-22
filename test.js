@@ -106,6 +106,54 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ov2 = await api('/api/admin/overview', null, adm.body.adminToken);
     check('audit logged', ov2.body.audit.length >= 4);
 
+
+    // staff system: Owner creates Manager+Employee, email+code login, role gates
+    const mkMgr = await api('/api/admin/staff/create', { email: 'mgr@test.com', name: 'Mgr', role: 'Manager' }, adm.body.adminToken);
+    check('owner creates manager, code shown once', mkMgr.status === 200 && /^CR-/.test(mkMgr.body.code) && /mgr@test.com/.test(mkMgr.body.sendText));
+    const mkEmp = await api('/api/admin/staff/create', { email: 'emp@test.com', name: 'Emp', role: 'Employee' }, adm.body.adminToken);
+    check('owner creates employee', mkEmp.status === 200 && !!mkEmp.body.code);
+    const dupStaff = await api('/api/admin/staff/create', { email: 'mgr@test.com', role: 'Employee' }, adm.body.adminToken);
+    check('duplicate staff email rejected', dupStaff.status === 409);
+    const mgrLogin = await api('/api/admin/login', { email: 'mgr@test.com', code: mkMgr.body.code });
+    check('manager email+code login, no admin key', mgrLogin.status === 200 && mgrLogin.body.admin.role === 'Manager');
+    const empLogin = await api('/api/admin/login', { email: 'emp@test.com', code: mkEmp.body.code });
+    check('employee email+code login', empLogin.status === 200 && empLogin.body.admin.role === 'Employee');
+    const badCode = await api('/api/admin/login', { email: 'mgr@test.com', code: 'CR-XXXX-XXXX' });
+    check('wrong staff code rejected', badCode.status === 401);
+    const mgrTok = mgrLogin.body.adminToken, empTok = empLogin.body.adminToken;
+    check('manager cannot ban', (await api('/api/admin/ban', { username: 'MarkeTest', banned: true }, mgrTok)).status === 403);
+    check('manager can warn', (await api('/api/admin/warn', { username: 'MarkeTest', reason: 'mgr warn' }, mgrTok)).status === 200);
+    check('manager cannot create staff', (await api('/api/admin/staff/create', { email: 'x@test.com', role: 'Employee' }, mgrTok)).status === 403);
+    check('manager cannot decide appeals', (await api('/api/admin/appeal/decide', { id: apId, approve: true }, mgrTok)).status === 403);
+    const repId = ov.body.reports[0].id;
+    check('employee can note reports', (await api('/api/admin/report/note', { id: repId, text: 'emp note' }, empTok)).status === 200);
+    check('employee cannot warn/resolve/ban',
+      (await api('/api/admin/warn', { username: 'MarkeTest' }, empTok)).status === 403 &&
+      (await api('/api/admin/report/resolve', { id: repId, status: 'dismissed' }, empTok)).status === 403 &&
+      (await api('/api/admin/ban', { username: 'MarkeTest', banned: true }, empTok)).status === 403);
+    const empOv = await api('/api/admin/overview', null, empTok);
+    check('employee overview view-only, staff list hidden', empOv.status === 200 && empOv.body.staff.length === 0 && empOv.body.me.role === 'Employee');
+    const admLogin = await api('/api/admin/login', { role: 'Admin', pin: '2222', adminKey: 'test-key' });
+    check('admin cannot manage staff (owner only)',
+      (await api('/api/admin/staff/create', { email: 'y@test.com', role: 'Employee' }, admLogin.body.adminToken)).status === 403);
+    const staffList = await api('/api/admin/staff', null, adm.body.adminToken);
+    const empRec = staffList.body.staff.find(x => x.email === 'emp@test.com');
+    await api('/api/admin/staff/disable', { id: empRec.id, disabled: true }, adm.body.adminToken);
+    check('disabled staff session killed + login blocked',
+      (await api('/api/admin/overview', null, empTok)).status === 401 &&
+      (await api('/api/admin/login', { email: 'emp@test.com', code: mkEmp.body.code })).status === 401);
+    const reset = await api('/api/admin/staff/reset', { id: empRec.id }, adm.body.adminToken);
+    check('owner resets code, old code dead, new code works',
+      reset.status === 200 && reset.body.code !== mkEmp.body.code &&
+      (await api('/api/admin/login', { email: 'emp@test.com', code: mkEmp.body.code })).status === 401 &&
+      (await api('/api/admin/login', { email: 'emp@test.com', code: reset.body.code })).status === 200);
+    await api('/api/admin/staff/delete', { id: empRec.id }, adm.body.adminToken);
+    check('deleted staff cannot login',
+      (await api('/api/admin/login', { email: 'emp@test.com', code: reset.body.code })).status === 401);
+    const ovStaff = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('staff actions audit-logged', ovStaff.body.audit.some(x => x.action === 'staff-create') &&
+      ovStaff.body.audit.some(x => x.action === 'staff-delete'));
+
     // v2.8 account separation: logout kills the session for real,
     // the other account is untouched, re-login is a fresh session
     const meBefore = await api('/api/me', null, login.body.token);

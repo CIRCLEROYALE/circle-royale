@@ -463,8 +463,6 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
     </div>
     <p class="bootmsg" id="acctKindLabel" style="font-size:14px;margin-top:14px;color:#9fdcff">Username + PIN account — progress saved to your account. Guest progress is not saved.</p>
     <p class="bootmsg" style="font-size:13px;margin-top:20px;opacity:.85">PS4, PS5 and Xbox controllers work — plug one in and press any button.</p>
-    <p class="bootmsg" id="adminHqLink" style="display:none;font-size:14px;margin-top:18px"><a href="/admin.html" style="color:#7dffec">Admin HQ</a></p>
-    <script>(function(){var h=location.hostname;if(h==="circle-royale.onrender.com"||h==="localhost"||h==="127.0.0.1"){var e=document.getElementById("adminHqLink");if(e)e.style.display="block";}})();</script>
   </div>
   <div id="acctStep" style="display:none;flex-direction:column;align-items:center;gap:16px">
     <p class="bootmsg" id="acctStepMsg" style="font-size:20px;color:#fff">Connecting…</p>
@@ -526,7 +524,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <button class="btn" id="playBtn">PLAY!</button>
     </div>
   </div>
-  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.0 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
+  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.2 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
   <div class="panel" id="modePanel"><div class="card">
     <h2>SELECT MODE</h2>
     <div class="modeGrid">
@@ -575,7 +573,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <li>Online rules: the menu, map and inventory do <b>not</b> pause the match. You can still take damage.</li>
       <li><b>Practice Range</b> and <b>Free Roam</b> are in the mode menu — no storm, no death, just warm up and explore.</li>
       <li>Everything is earned by playing: XP, levels, daily + weekly challenges unlock free skins, emotes and back bling. <b>No shop, no buying anything.</b></li>
-      <li>Report cheaters from the Esc menu. <b>Admin HQ lives in Muse</b> — <b>Settings → Admin Sync</b>: copy the export code, paste it in Admin HQ's <b>Sync</b> tab, and your account + Teammate + every bot account show up in <b>Accounts</b>.</li>
+      <li>Report cheaters from the Esc menu — Moderation reviews every report.</li>
     </ul>
     <h3 style="margin:14px 0 6px;color:#ffc21c">🎮 CONTROLLER — PS4 / PS5 / XBOX</h3>
     <p id="howPad">Plug in a PlayStation or Xbox controller and press any button — prompts switch automatically. Left stick move, right stick look, L3 sprint, jump / loot / crouch / swap on the face buttons, triggers aim + shoot, D-pad ping / emote / heal / shield, Options/Menu pause, touchpad/View map, R3 Strike Tool. Menus work with the D-pad too.</p>
@@ -588,15 +586,6 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
     <div class="row"><span>Players in match</span><select id="botSel"><option value="49">50 players</option><option value="99" selected>100 players</option></select></div>
     <div class="row"><span>Day / night cycle</span><select id="dayNightSel"><option value="on">On</option><option value="off">Off (always afternoon)</option></select></div>
     <div class="row"><span>Winter event (snow)</span><select id="eventSel"><option value="auto">Auto (Dec–Feb)</option><option value="on">On</option><option value="off">Off</option></select></div>
-    <h3 style="margin:18px 0 6px">🛡 Admin Sync</h3>
-    <p style="font-size:13px;opacity:.85;margin:0 0 8px"><b>See accounts in Admin HQ:</b> 1) Tap <b>EXPORT CODE FOR ADMIN HQ</b> below — it copies a code with <b>your account, Teammate, and every bot account</b> inside (plus reports + appeals). 2) Open <b>CIRCLE ROYALE Admin HQ</b> in Muse. 3) Go to the <b>Sync</b> tab and paste the code. Your account, Teammate and all the bots (marked <b>BOT</b>) will show up in <b>Accounts</b>. Real player accounts join that list when the online version launches. You can also paste an enforcement code from Admin HQ below to apply bans/unbans.</p>
-    <textarea id="syncExportBox" class="syncBox" readonly placeholder="Your Admin Sync export code will appear here…"></textarea>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">
-      <button class="btn blue small" id="syncExportBtn">EXPORT CODE FOR ADMIN HQ</button>
-    </div>
-    <textarea id="syncImportBox" class="syncBox" placeholder="Paste enforcement code from Admin HQ…"></textarea>
-    <p id="syncMsg" style="font-size:13px;min-height:18px;margin:6px 0"></p>
-    <button class="btn small" id="syncImportBtn">APPLY ENFORCEMENT CODE</button>
     <h3 style="margin:18px 0 6px">👤 Account Code — play on another PC</h3>
     <p style="font-size:13px;opacity:.85;margin:0 0 8px">Test build: export your Account Code here and paste it on the other PC to move your account + progress. Keep it private — it signs you in. The real online version uses server accounts instead.</p>
     <textarea id="acctCodeBox" class="syncBox" placeholder="Your Account Code will appear here — or paste one from your other PC…"></textarea>
@@ -680,17 +669,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
   <div>
     <div class="logo" id="banTitle" style="font-size:min(10vw,72px);color:#ff5252">BANNED</div>
     <p class="bootmsg" id="banText" style="font-size:18px;margin:16px 0"></p>
-    <div style="max-width:560px;margin:0 auto;text-align:left;background:rgba(10,16,44,.78);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);padding:18px">
-      <p class="bootmsg" style="color:#fff;font-size:16px">🛡 Admin HQ lives in Muse now — it's not in the game anymore.</p>
-      <p class="bootmsg" style="font-size:14px;margin:8px 0 12px">Ask in Muse to unban you from Admin HQ, then paste the unban code here. Your progress stays safe.</p>
-      <textarea id="banSyncCode" class="syncBox" placeholder="Paste unban / enforcement code from Admin HQ…" autocomplete="off"></textarea>
-      <p id="banSyncMsg" class="bootmsg" style="font-size:14px;min-height:20px;margin:8px 0"></p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn small" id="banImportBtn">APPLY CODE &amp; UNBAN ME</button>
-        <button class="btn blue small" id="banExportBtn">EXPORT MY ADMIN SYNC CODE</button>
-      </div>
-    </div>
-    <div style="max-width:560px;margin:16px auto 0;text-align:left;background:rgba(10,16,44,.78);box-shadow:inset 0 0 0 2px rgba(255,194,28,.5);padding:18px">
+      <div style="max-width:560px;margin:16px auto 0;text-align:left;background:rgba(10,16,44,.78);box-shadow:inset 0 0 0 2px rgba(255,194,28,.5);padding:18px">
       <p class="bootmsg" style="color:#ffc21c;font-size:17px">⚖ BAN APPEAL</p>
       <p class="bootmsg" id="appealStatus" style="font-size:14px;margin:8px 0">No appeal yet. Tell Moderation what happened — honest appeals get a second chance.</p>
       <textarea id="appealText" class="syncBox" maxlength="1000" placeholder="Write your appeal… what happened, and why you should be unbanned" autocomplete="off"></textarea>
@@ -16514,7 +16493,7 @@ function submitReport(name,reason,note,reporter){
   reason:reason,note:note||"",status:"open",mode:G.mode,
   matchTime:G.match?fmtTime(G.time-G.match.startTime):"lobby",
   stats:ev.stats,path:ev.path,events:ev.events,
-  teammateNote:"Teammate: Report filed, Marke'. Export your Admin Sync code in Settings and I'll review it in Admin HQ."};
+  teammateNote:"Teammate: Report filed, Marke'. Moderation will review it."};
  G.mod.cases.unshift(c);
  if(!isSystemReporter(c.reporter))modRecord(c.reporter).reportsFiled++;
  ensureAccounts();
@@ -16570,7 +16549,7 @@ function checkOwnBan(){
 }
 /* ---------- v2.6.3 ban appeal ----------
    Write an appeal on the banned screen -> status PENDING -> it rides
-   in the Admin Sync export to Teammate/Admin HQ -> enforcement import can
+   in the Support export to Teammate/Moderation -> enforcement import can
    APPROVE (unban + free gift: exclusive Second Chance Wings back
    bling + 500 XP, claimed on the gift screen) or DENY (stays banned,
    moderation message shown). One pending appeal at a time; after a
@@ -16586,7 +16565,7 @@ function renderAppealUI(){
  if(a.status==="pending"){
   st.innerHTML="⏳ <b>Appeal pending</b> — sent "+
    new Date(a.at).toLocaleString()+
-   ". Export your Admin Sync code above and send it in Muse so Moderation can review it.";
+   ". Moderation will review it.";
   if(ta&&document.activeElement!==ta)ta.value=a.text;
   if(btn){btn.textContent="APPEAL PENDING…";btn.disabled=true}
  }else if(a.status==="denied"){
@@ -16620,9 +16599,8 @@ function submitAppeal(){
  auditLog("Ban appeal submitted",playerName()+" appealed their ban",
   text.slice(0,140),playerName());
  saveGame();renderAppealUI();SFX.powerup();
- var code=exportSyncCode();
- copyTextFallback(code,$("banSyncCode"));
- if(msg)msg.textContent="✓ Appeal submitted (PENDING). Your Admin Sync code — with the appeal inside — is copied above. Send it in Muse.";
+ if(location.protocol.indexOf("http")===0){try{fetch("/api/appeal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:playerName(),text:text})})}catch(e){}}
+ if(msg)msg.textContent="✓ Appeal submitted (PENDING). Moderation will review it.";
  toast("⚖ Appeal submitted — status: PENDING",4200);
  return true;
 }
@@ -16671,7 +16649,7 @@ function decideAppeal(approved,message,by){
  if(approved)a.giftClaimed=false;
  auditLog(approved?"Appeal approved":"Appeal denied",
   playerName()+"'s ban appeal "+(approved?"approved":"denied")+
-  (a.message?" — "+a.message:""),"",by||"Admin HQ");
+  (a.message?" — "+a.message:""),"",by||"Moderation");
  saveGame();renderAppealUI();
  return a;
 }
@@ -16727,10 +16705,10 @@ function enforceVerdict(c,offense){
  return action;
 }
 var modSelCase=null,modPlayT=null;
-/* ================= accounts + Admin Sync =================
-   Admin HQ lives OUTSIDE the game now (with Teammate in Muse).
+/* ================= accounts + Support =================
+   Moderation lives OUTSIDE the game now (with Teammate in Muse).
    The game exports accounts/reports/audit as a sync code and
-   imports enforcement codes (ban/unban/warn/...) from Admin HQ.
+   imports enforcement codes (ban/unban/warn/...) from Moderation.
    Reports + ban/warning enforcement stay in game. No HQ, no PIN. */
 function escHtml(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){
  return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -16866,7 +16844,7 @@ function statusChip(v){
  if(v.warned&&v.status!=="banned")h+='<span class="chip" style="background:#ff8a3c;color:#10203c">WARNED</span>';
  return h;
 }
-/* ---------- Admin Sync codes ---------- */
+/* ---------- Support codes ---------- */
 function accountIdFor(name){
  ensureAccounts();
  var a=G.mod.accounts[name];
@@ -16950,7 +16928,7 @@ function exportSyncCode(){
    player:accounts.filter(function(a){return a.type==="player"}).length,
    teammate:accounts.filter(function(a){return a.type==="teammate"}).length,
    bots:accounts.filter(function(a){return a.type==="bot"}).length},
-  instructions:"Paste this code in CIRCLE ROYALE Admin HQ, Sync tab. "+
+  instructions:"Paste this code in CIRCLE ROYALE Moderation, Sync tab. "+
    "Accounts (you + Teammate + all bots), reports and appeals will show up.",
   usernames:accounts.map(function(a){return a.username}),
   deviceId:deviceId(),simulatedIp:simulatedIp(),
@@ -16996,7 +16974,7 @@ function importEnforcementCode(code){
  if(!data||data.v!==1||data.kind!=="havenfall-enforcement"||
     !Array.isArray(data.actions))
   return{ok:false,applied:0,skipped:0,
-   errors:["That is not a CIRCLE ROYALE enforcement code from Admin HQ."]};
+   errors:["That is not a CIRCLE ROYALE enforcement code from Moderation."]};
  ensureMod();ensureAccounts();
  var applied=0,skipped=0,errors=[];
  data.actions.forEach(function(action){
@@ -17005,7 +16983,7 @@ function importEnforcementCode(code){
    action.at||"",action.reportId||action.caseId||""].join("|");
   if(G.mod.appliedActions[key]){skipped++;return}
   var name=findAccountName(action);
-  var by=action.by||"Admin HQ";
+  var by=action.by||"Moderation";
   var reason=action.reason||"";
   try{
    if(action.type==="dismissReport"||action.type==="confirmReport"){
@@ -17022,7 +17000,7 @@ function importEnforcementCode(code){
      if(!action.days){rec.permanent=true;rec.banUntil=0}
      else{rec.permanent=false;
       rec.banUntil=Date.now()+action.days*86400000}
-     rec.banReason=reason||"Admin HQ ban";
+     rec.banReason=reason||"Moderation ban";
      rec.history.push(new Date().toLocaleDateString()+
       " — BANNED by "+by+(reason?": "+reason:""));
      kickIfLive(name);
@@ -17039,7 +17017,7 @@ function importEnforcementCode(code){
      rec.warnings++;
      rec.history.push(new Date().toLocaleDateString()+
       " — WARNING by "+by+(reason?": "+reason:""));
-     if(name===playerName())showWarning(name,reason||"Admin HQ warning");
+     if(name===playerName())showWarning(name,reason||"Moderation warning");
     }else if(action.type==="liftWarn"){
      rec.warnings=0;rec.falseWarned=false;
      rec.history.push(new Date().toLocaleDateString()+
@@ -17129,7 +17107,7 @@ function importEnforcementCode(code){
     }
    }
    G.mod.appliedActions[key]=Date.now();
-   auditLog("Admin Sync: "+action.type,
+   auditLog("Support: "+action.type,
     (name||action.reportId||"")+(reason?" — "+reason:""),reason,by);
    applied++;
   }catch(err){errors.push(String(err&&err.message||err));skipped++}
@@ -17219,14 +17197,14 @@ function wireAdminSync(){
   copyTextFallback(code,$("syncExportBox"));
   var cnt=decodeSyncCode(code).accountCounts||{};
   $("syncMsg").textContent="✓ Copied — "+(cnt.total||0)+" accounts inside (you + Teammate + "+
-   (cnt.bots||0)+" bots). Now open CIRCLE ROYALE Admin HQ → Sync tab → paste this code. "+
+   (cnt.bots||0)+" bots). Now open CIRCLE ROYALE Moderation → Sync tab → paste this code. "+
    "Your account, Teammate and every bot will show in Accounts.";
   SFX.click();
  });
  if(im)im.addEventListener("click",function(){
   var res=importEnforcementCode($("syncImportBox").value);
   $("syncMsg").textContent=res.ok?
-   "✓ Applied "+res.applied+" action(s) from Admin HQ"+
+   "✓ Applied "+res.applied+" action(s) from Moderation"+
     (res.skipped?" ("+res.skipped+" already applied)":"")+".":
    "⚠ "+(res.errors[0]||"Nothing applied.");
   if(res.ok){$("syncImportBox").value="";SFX.powerup()}
@@ -17237,7 +17215,7 @@ function wireAdminSync(){
   copyTextFallback(code,$("banSyncCode"));
   var bcnt=decodeSyncCode(code).accountCounts||{};
   $("banSyncMsg").textContent="✓ Sync code copied — "+(bcnt.total||0)+" accounts + your appeal inside. "+
-   "Paste it in CIRCLE ROYALE Admin HQ → Sync tab (or send it in Muse), "+
+   "Paste it in CIRCLE ROYALE Moderation → Sync tab (or send it in Muse), "+
    "then paste the unban code you get back here.";
   SFX.click();
  });
@@ -17255,7 +17233,7 @@ function wireAdminSync(){
 }
 /* ================= match flow ================= */
 function show(id){["boot","hub","offline","account","lobby","matchmaking","loading","end","connlost"].forEach(function(s){
- $(s).classList.toggle("on",s===id)})}
+ var el=$(s);if(el){el.style.display="";el.classList.toggle("on",s===id)}})}
 function resetMatchUI(){
  $("teammateHud").style.display="none";$("knockHud").style.display="none";
  $("feed").innerHTML="";$("banner").style.display="none";$("subBanner").style.display="none";
@@ -17334,14 +17312,15 @@ function startMatchmaking(){
    .sort(function(){return Math.random()-.5});
   for(var fi=0;fi<need;fi++)G.fillNames.push(pool[fi%pool.length]);
  }
- var publicQueue=G.matchKind==="br";
+ var publicQueue=G.matchKind==="br"||G.matchKind==="ltm";
+ var queueMode=G.matchKind==="ltm"?G.ltm:G.mode;
  var partyReal=partySize();
  /* v2.6.3 public matchmaking: real players trickle into the queue
     (your party counts). If the match is not full of real players
     after 30 seconds, bots auto-fill the remaining slots to 100 —
     "Filling match with bots..." — then loading. Custom/practice/
     freeroam skip the public queue as before. */
- var realCap=publicQueue?randi(16,44):total;
+ var realCap=G.matchKind==="ltm"?partyReal:publicQueue?randi(16,44):total;
  var mmPhase=publicQueue?"queue":"fill"; /* queue -> botfill -> found */
  var fillFrom=partyReal,fillT0=0,found=false;
  window.__mm={phase:mmPhase,real:partyReal,total:total,elapsed:0,
@@ -17378,6 +17357,14 @@ function startMatchmaking(){
    var joined=partyReal+Math.floor((realCap-partyReal)*
     (1-Math.exp(-Math.max(0,el-1.2)/13)));
    var real=Math.min(total,Math.max(partyReal,joined));
+    var sq=window.__serverQueue;
+    if(G.matchKind==="ltm"){
+     /* LTMs check for REAL players first: server count when
+        signed in, otherwise just your party — never fake. */
+     real=(sq&&sq.mode===queueMode&&
+      typeof sq.real==="number")?
+      Math.min(total,Math.max(partyReal,sq.real)):partyReal;
+    }
    window.__mm.real=real;
    $("mmCount").textContent=real+" / "+total;
    var left=Math.max(0,30-el);
@@ -17407,7 +17394,7 @@ function startMatchmaking(){
    $("mmCount").textContent=total+" / "+total;
    $("mmStatus").textContent=lines[3];SFX.powerup();
    if(fillNote)fillNote.textContent=publicQueue?
-    "Match ready — 100 players on Cinderhaven Isle.":"";
+    "Match ready — "+total+" players.":"";
    setTimeout(function(){if(G.state!=="matchmaking")return;$("mmStatus").textContent=lines[4]},650);
    setTimeout(function(){if(G.state!=="matchmaking")return;$("mmStatus").textContent=lines[5]},1300);
    setTimeout(function(){if(G.state==="matchmaking")startLoading()},1950);
@@ -17432,6 +17419,8 @@ function nextFrame(){return new Promise(function(r){var done=false;
 var loadStats={phases:{},totalMs:0,meshes:0,maxSliceMs:0};
 function setLoadProgress(frac,label){
  var pct=Math.max(0,Math.min(100,Math.round(frac*100)));
+ if(window.__loadPct!==pct){window.__loadPct=pct;
+  window.__loadPctAt=performance.now()}
  $("loadBar").style.width=pct+"%";$("loadPct").textContent=pct+"%";
  if(label)$("loadStep").textContent=label;
 }
@@ -17462,6 +17451,24 @@ async function runGenPhase(gen,label,baseFrac,weight,stats){
 async function startLoading(){
  if(!online){showOfflineScreen("loading");return}
  G.state="loading";show("loading");
+ window.__loadPct=0;window.__loadPctAt=performance.now();
+ /* watchdog: never sit on the loading screen forever. At 100%
+    for >3s, force entry; no progress for 35s, force entry if a
+    match exists, else back to lobby with a message. */
+ var loadWatch=setInterval(function(){
+  if(G.state!=="loading"){clearInterval(loadWatch);return}
+  var stall=performance.now()-(window.__loadPctAt||0);
+  if((window.__loadPct>=100&&stall>3000)||stall>35000){
+   clearInterval(loadWatch);
+   try{
+    if(G.match){setLoadProgress(1,"Dropping in…");
+     enterSpawnIsland()}
+    else{toast("Loading stalled — back to lobby, try again",4200);
+     enterLobby()}
+   }catch(e){try{show(null);$("hud").classList.add("on");
+    G.state=ltmActive("horserace")?"play":"spawn"}catch(e2){}}
+  }
+ },500);
  $("loadTip").textContent=choice(TIPS);
  setLoadProgress(0,"Loading Cinderhaven Isle…");
  if(world){disposeGroup(world.group);world=null}
@@ -17538,7 +17545,20 @@ async function startLoading(){
  await new Promise(function(r){setTimeout(r,250)});
  if(G.state!=="loading")return;
  if(!online){showOfflineScreen("loading");return}
- enterSpawnIsland();
+ try{enterSpawnIsland()}
+ catch(e){
+  /* entry must never strand the player at 100% */
+  try{console.error("enterSpawnIsland failed",e)}catch(e2){}
+  show(null);$("hud").classList.add("on");
+  if(ltmActive("horserace")){
+   try{setupHorseRace()}catch(e3){
+    G.state="play";
+    if(G.match&&!G.match.race)G.match.race={phase:"explore",
+     exploreEnd:performance.now()+60000,over:false,
+     finishCount:0,lastCount:0,playerDoneAt:0,wrongWayT:0};
+    banner("🐴 HORSE RACE","60 seconds to explore Race Isle!",5200)}
+  }else G.state="spawn";
+ }
 }
 function* setupMatchGen(){
  var all=[];
@@ -18110,7 +18130,7 @@ function wireUI(){
  menuBtns.appendChild(newsBtn);menuBtns.appendChild(chalBtn);
  var lobby=$("lobby");
  var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
-  '<p><b>Appeals, bot-fill queues, and Teammate\'s own lobby song.</b></p><ul>'+'<li>⚖ <b>Ban appeal in game</b> — banned screen has a real appeal box: write it, status shows <b>PENDING</b>, and it rides in your Admin Sync export to Teammate. Approved = unbanned + a free gift (exclusive <b>Second Chance Wings</b> back bling + 500 XP on a gift claim screen). Denied = stays banned with Moderation\'s message, and you can appeal again</li>'+'<li>⏱ <b>Public matchmaking bot-fill</b> — queue timer counts up while real players join. If the match isn\'t full of real players after <b>30 seconds</b>, you\'ll see <b>“Filling match with bots...”</b> and bots fill the rest to 100, then loading</li>'+'<li>🎵 <b>Teammate\'s own lobby track</b> — the old sampled music is gone. <b>“Cinderhaven Winter”</b> is Teammate\'s original song, composed inside the game: cozy winter pads, piano, snow-bells. One track from loading screen to lobby, no samples</li>'+'<li>— v2.6.2 below —</li></ul><p><b>Crash fixed + new main menu.</b> Your save can never brick the game again, and opening the game feels like a real game now.</p><ul>'+'<li>🛠 <b>Startup crash fixed</b> — old saves from any version now repair themselves on load instead of stopping the game from starting. Account, progress, friends, voice and settings all carry over</li>'+'<li>▶ <b>New main menu</b> — loading screen, internet check, then a big <b>PLAY</b> button. After PLAY you get <b>GO TO LOBBY</b> and <b>SEE WHAT\'S NEW</b> (these patch notes). No more spawning straight into the lobby. Mouse, Enter key and controller all work</li>'+'<li>🔇 <b>Chest sound fixed for real</b> — the Crown Crate hum no longer stutters, loops or clicks: it fades in smoothly only when you are close, stops clean when the crate opens or you walk away, and bot chest opens far away stay silent. Challenge/matchmaking jingles no longer reuse the chest sound either</li>'+'<li>— v2.6.1 below —</li></ul><p><b>Teammate talks now.</b> Voice chat + friends from v2.6, plus Teammate\'s real voice.</p><ul>'+
+  '<p><b>Appeals, bot-fill queues, and Teammate\'s own lobby song.</b></p><ul>'+'<li>⚖ <b>Ban appeal in game</b> — banned screen has a real appeal box: write it, status shows <b>PENDING</b>, and Moderation reviews it. Approved = unbanned + a free gift (exclusive <b>Second Chance Wings</b> back bling + 500 XP on a gift claim screen). Denied = stays banned with Moderation\'s message, and you can appeal again</li>'+'<li>⏱ <b>Public matchmaking bot-fill</b> — queue timer counts up while real players join. If the match isn\'t full of real players after <b>30 seconds</b>, you\'ll see <b>“Filling match with bots...”</b> and bots fill the rest to 100, then loading</li>'+'<li>🎵 <b>Teammate\'s own lobby track</b> — the old sampled music is gone. <b>“Cinderhaven Winter”</b> is Teammate\'s original song, composed inside the game: cozy winter pads, piano, snow-bells. One track from loading screen to lobby, no samples</li>'+'<li>— v2.6.2 below —</li></ul><p><b>Crash fixed + new main menu.</b> Your save can never brick the game again, and opening the game feels like a real game now.</p><ul>'+'<li>🛠 <b>Startup crash fixed</b> — old saves from any version now repair themselves on load instead of stopping the game from starting. Account, progress, friends, voice and settings all carry over</li>'+'<li>▶ <b>New main menu</b> — loading screen, internet check, then a big <b>PLAY</b> button. After PLAY you get <b>GO TO LOBBY</b> and <b>SEE WHAT\'S NEW</b> (these patch notes). No more spawning straight into the lobby. Mouse, Enter key and controller all work</li>'+'<li>🔇 <b>Chest sound fixed for real</b> — the Crown Crate hum no longer stutters, loops or clicks: it fades in smoothly only when you are close, stops clean when the crate opens or you walk away, and bot chest opens far away stay silent. Challenge/matchmaking jingles no longer reuse the chest sound either</li>'+'<li>— v2.6.1 below —</li></ul><p><b>Teammate talks now.</b> Voice chat + friends from v2.6, plus Teammate\'s real voice.</p><ul>'+
    '<li>🔊 <b>Teammate has voice chat too</b> — Teammate actually talks to you: invite accepted in the lobby, drop, loot sharing, enemy spotted, knocked / revive, circle rotate, win and lose. <b>Only when your voice chat is on</b> — mic enabled and unmuted. Mic off or muted = Teammate stays quiet (subtitles only, if subtitles are on). He never talks over your push-to-talk, waits his turn between callouts, and stops the second you mute, leave the lobby, or the match ends. Use <b>TEST TEAMMATE VOICE</b> in 🎙 VOICE CHAT to hear him; his volume follows the Voice volume setting</li>'+
    '<li>— v2.6 below —</li></ul><p><b>Voice chat + friends are here.</b> Still no shop, no payments, nothing to buy — everything is earned by playing.</p><ul>'+
    '<li>🎙 <b>Voice chat</b> — enable your mic in the lobby (🎙 VOICE CHAT), hold <b>V</b> to talk or hold <b>R3</b> on controller (tap R3 is still Strike Tool), <b>N</b> mutes. Open-mic mode, Team / Proximity / both / off channels, mic test meter, voice + mic volumes in Settings too. Speaking names light up green in the party and HUD, and Teammate + teammates call out with bubbles and subtitles. <b>Your voice is never recorded or uploaded</b> — real player-to-player voice switches on with the online server, and everything is ready for it</li>'+
@@ -18164,7 +18184,7 @@ function wireUI(){
   '<li>🤖 <b>Custom Bot Lobby</b> — pick 10/25/50/100 players and Easy/Normal/Hard bots</li>'+
   '<li>🗺 <b>Free Roam</b> — explore the whole island, no storm, no death, respawn anytime</li>'+
   '<li>🔌 <b>Reconnect + AFK rules</b> — dropped connection holds your match for rejoin; AFK players get warned then kicked to lobby</li>'+
-  '<li>🐛 <b>Bug Report button</b> in the lobby, pause menu and death screen — reports ride along in Admin Sync exports</li>'+
+  '<li>🐛 <b>Bug Report button</b> in the lobby, pause menu and death screen — Moderation reviews them</li>'+
   '<li>❄ Winter Event, 17 POIs, enterable buildings, day/night and all v2.2 systems unchanged</li>'+
   '</ul>'+
   '<div style="margin-top:16px;text-align:right"><button class="btn small" data-close="newsPanel">CLOSE</button></div></div></div>');
@@ -20433,8 +20453,8 @@ function openBugReport(from){
   bugPanel.style.position="fixed";bugPanel.style.zIndex=66;
   bugPanel.innerHTML='<div class="card" style="max-width:min(600px,96vw)">'+
    "<h2>🐛 BUG REPORT</h2>"+
-   "<p>Tell Admin what broke. Your report is saved with the game and rides "+
-   "along in your next <b>Admin Sync export</b> (Settings) so Admin can review it in Admin HQ.</p>"+
+   "<p>Tell us what broke. Your report is saved "+
+   "so Moderation can review it.</p>"+
    '<div class="row"><span>Category</span><select id="bugCat">'+
    "<option>Gameplay</option><option>Graphics</option><option>Sound</option>"+
    "<option>Controller</option><option>Matchmaking</option><option>Other</option></select></div>"+
@@ -20474,7 +20494,7 @@ function submitBugReport(){
  $("bugText").value="";
  bugPanel.classList.remove("on");
  SFX.powerup();
- toast("🐛 Bug report saved ("+G.bugReports.length+") — send an Admin Sync export to deliver it",4600);
+ toast("🐛 Bug report saved — thank you!",4600);
  return report;
 }
 
@@ -20541,7 +20561,7 @@ function injectV23Settings(){
   binds;
  var adminH=null;
  card.querySelectorAll("h3").forEach(function(h){
-  if(h.textContent.indexOf("Admin Sync")>=0)adminH=h});
+  if(h.textContent.indexOf("Support")>=0)adminH=h});
  if(adminH)card.insertBefore(wrap,adminH);else card.appendChild(wrap);
  /* wire controls */
  $("subChk").checked=!!G.subtitles;
@@ -21734,7 +21754,7 @@ function frRow(name,sub){
   '<div class="frInfo"><b>'+escHtml(typeof displayName29==="function"?displayName29(name):name)+
   (name==="Teammate"&&rel==="teammate"?' 📌':'')+'</b>'+
   '<span><i class="'+statusDot(st)+'"></i>'+
-  (teammateDir?"Admin teammate — not your friend yet":statusText(st))+
+  (teammateDir?"Teammate — not your friend yet":statusText(st))+
   ' • LVL '+dirLevel(name)+
   (sub?' • '+escHtml(sub):'')+'</span></div>'+
   '<div class="frBtns" data-name="'+escHtml(name)+'">'+btns+'</div></div>';
@@ -22328,7 +22348,7 @@ function buildFriendsVoice(){
    '<div class="row"><span>Microphone</span><button class="btn blue small" id="setMicBtn">VOICE CHAT + MIC TEST</button></div>';
   var adminH=null;
   card.querySelectorAll("h3").forEach(function(h){
-   if(h.textContent.indexOf("Admin Sync")>=0)adminH=h});
+   if(h.textContent.indexOf("Support")>=0)adminH=h});
   if(adminH)card.insertBefore(wrap,adminH);else card.appendChild(wrap);
   $("setVoiceMode").addEventListener("change",function(e){setVoiceMode(e.target.value)});
   $("setVoiceChannel").addEventListener("change",function(e){setVoiceChannel(e.target.value)});
@@ -23518,7 +23538,7 @@ function raceCheckpointFor(e){
 }
 function updateHorseRace(dt){
  var m=G.match;
- if(!m||!m.race||m.race.over||G.state!=="play")return;
+ if(!m||!m.race||m.race.phase||m.race.over||G.state!=="play")return;
  var p=m.player;
  m.all.forEach(function(e){
   if(e.raceDone||!e.alive)return;
@@ -23584,7 +23604,7 @@ function updateHorseRace(dt){
 }
 function finishRace(e){
  var m=G.match;
- if(!m||!m.race||e.raceDone)return;
+ if(!m||!m.race||m.race.phase||e.raceDone)return;
  e.raceDone=true;
  m.race.finished++;
  e.racePlace=m.race.finished;
@@ -23972,7 +23992,7 @@ function injectSettingsTabs(){
  var defs=[["🎮 Gameplay","sensRange"],["🔊 Audio","volRange"],
   ["🖥 Display","qualitySel"],["🎙 Voice","setVoiceMode"],
   ["🕹 Controller","padSensRange"],["⌨ Keybinds","padBindSection"],
-  ["👤 Account","acctInfo"],["🛡 Admin Sync","syncExportBox"]];
+  ["👤 Account","acctInfo"],["👤 Account Code","acctCodeBox"]];
  tabs.innerHTML=defs.map(function(d,i){
   return '<button class="setTab'+(i===0?" on":"")+
    '" data-target="'+d[1]+'">'+d[0]+"</button>"}).join("");
@@ -24560,7 +24580,7 @@ function injectV270UI(){
    "talking. Mic off or muted = Teammate silent. Your voice is never "+
    "recorded or uploaded by the game</li>"+
    "<li>🛡 <b>Anti-cheat basics</b> — speed, fire-rate and aim "+
-   "anomalies are flagged into report evidence and Admin Sync for "+
+   "anomalies are flagged into report evidence and Support for "+
    "Moderation review. Flags alone never auto-ban anyone</li>"+
    "<li>⚙ <b>Settings fixed end to end</b> — every slider, toggle, "+
    "dropdown and keybind responds, applies live, saves, and reopens "+
@@ -25033,7 +25053,7 @@ Object.assign(window.__v270,{
 "use strict";
 /* ================= v2.7.1: clean lobby + skin fix + emotes =================
    Lobby layout, independent party skins and looping emotes.
-   Save format and Admin Sync payload are unchanged. */
+   Save format and Support payload are unchanged. */
 function syncEmoteBtn(){
  var b=document.getElementById("lobbyEmoteBtn");
  if(b)b.textContent=lobbyEmoteT>0?"\u{1F3AD} STOP":"\u{1F3AD} EMOTE";
@@ -25357,7 +25377,7 @@ function setFriendsCollapsed(collapsed){
    - Skins/animations/horse model polish pass
    - "Teammate" removed from all game UI: generic Teammate/Admin
      labels everywhere (internal ids unchanged, so friends,
-     party, voice and Admin Sync keep working)
+     party, voice and Support keep working)
    ============================================================ */
 
 /* ---------- generic display name (no Teammate in UI) ---------- */
@@ -26378,7 +26398,9 @@ function placeOnGrid29(){
   e.raceTheta=spot.theta;e.raceProg=spot.prog;
   e.raceLap=1;e.raceDone=false;e.racePlace=0;e.raceTime=0;
   e.raceLane=spot.lane;
-  mountHorse(e,h);
+  h.g.position.set(spot.x,raceGroundH29(spot.x,spot.z),spot.z);
+  h.g.rotation.set(0,h.yaw,0);h.g.visible=true;
+  if(!mountHorse(e,h)){e.riding=h;h.rider=e}
   if(h.ctrl===null||!h.ctrl.race)
    h.ctrl={race:true,speed:0,gallop:false,dirX:0,dirZ:0};
   e.yaw=h.yaw;
@@ -26396,9 +26418,14 @@ setupHorseRace=function(){
  $("raceHud").style.display="block";
  /* exactly 12 racers, 12 horses, no guns/health/inventory */
  while(world.horses.length<12){
-  world.horses.push(makeHorse(
-   choice([0x8a5a36,0x5d4030,0xb08954,0x3a3230,0xd8cfc0,
-           0x7a4e2e])));
+  var mh=makeHorse(choice([0x8a5a36,0x5d4030,0xb08954,
+   0x3a3230,0xd8cfc0,0x7a4e2e]));
+  world.group.add(mh.group);
+  world.horses.push({g:mh.group,legs:mh.legs,x:0,z:0,
+   homeX:0,homeZ:0,yaw:0,tx:0,tz:0,speed:0,phase:0,
+   thinkT:9999,fleeT:0,hp:140,maxHp:140,stamina:100,
+   exhausted:false,rider:null,ctrl:null,velY:0,airY:0,
+   onGround:true,dead:false,blockedT:0});
  }
  m.all.forEach(function(e,i){
   e.team=i;e.hp=100;e.shield=0;e.alive=true;e.knocked=false;
@@ -26415,11 +26442,12 @@ setupHorseRace=function(){
   h.ctrl=null;
   var sx=RACE_C.x-42+(i%6)*9,sz=RACE_C.z-30+Math.floor(i/6)*10;
   h.x=sx;h.z=sz;h.yaw=Math.PI;h.homeX=sx;h.homeZ=sz;
-  h.group.position.set(sx,raceGroundH29(sx,sz),sz);
-  h.group.rotation.y=h.yaw;h.group.visible=true;
+  h.g.position.set(sx,raceGroundH29(sx,sz),sz);
+  h.g.rotation.set(0,h.yaw,0);h.g.visible=true;
+  h.tx=sx;h.tz=sz;h.thinkT=9999;h.fleeT=0;h.exhausted=false;h.blockedT=0;
  });
  world.horses.forEach(function(h,i){
-  if(i>=12)h.group.visible=false;
+  if(i>=12)h.g.visible=false;
  });
  /* spawn in the paddock — explore the island for 60 seconds */
  var p=m.player;
@@ -26429,14 +26457,15 @@ setupHorseRace=function(){
   e.pos.set(x,raceGroundH29(x,z),z);
   e.state="ground";e.velY=0;e.onGround=true;e.speedNow=0;
   e.yaw=Math.atan2(RACE_C.x-x,RACE_C.z-z);
-  e.group.position.copy(e.pos);e.group.visible=true;
+  e.char.group.visible=true;
  });
  input.yaw=p.yaw+Math.PI;input.pitch=-.08;
  G.state="play";G.paused=false;
- $("hud").style.display="block";
- $("lobby").style.display="none";
- $("loading").style.display="none";
- $("endScreen").style.display="none";
+ m.all.forEach(function(e){e.state="ground";e.dropped=true});
+ if(m.riftwall){m.riftwall.cur={x:RACE_C.x,z:RACE_C.z,r:9999};
+  m.riftwall.state="final"}
+ m.riftwallStarted=false;
+ show(null);$("hud").classList.add("on");
  if($("locBox"))$("locBox").textContent="🐴 RACE ISLE";
  if($("riftwallBox"))$("riftwallBox").textContent=
   "🐴 HORSE RACE — 12 racers • 4 laps";
@@ -26487,6 +26516,16 @@ function raceBotSteer29(e,dt){
    break;
   }
  }
+ /* stuck on a fence? put the bot back on the track, same as T */
+ if(G.match.race.phase==="racing"&&!e.raceDone&&(h.speed||0)<2){
+  e.raceStuckT=(e.raceStuckT||0)+dt;
+  if(e.raceStuckT>3){e.raceStuckT=0;
+   var rp=racePoint29(theta,e.raceLane||0);
+   h.x=rp.x;h.z=rp.z;h.speed=6;
+   h.yaw=Math.atan2(-Math.sin(theta)*RACE_A,Math.cos(theta)*RACE_B);
+   e.pos.set(rp.x,raceGroundH29(rp.x,rp.z)+1.12,rp.z);
+   e.raceTheta=theta;}
+ }else e.raceStuckT=0;
  var look=racePoint29(theta+.30,e.raceLane);
  var dx=look.x-e.pos.x,dz=look.z-e.pos.z;
  var dl=Math.sqrt(dx*dx+dz*dz)||1;
@@ -26816,6 +26855,7 @@ enterLobby=function(){
    "<li>🧥 <b>Skins, animations and horses polished</b> — "+
    "chest emblems and patches, better riding pose, detailed "+
    "horses with manes, bridles, saddle blankets and hooves</li>"+
+   "<li>🐴 <b>Horse Race fixed</b> — race setup crash and bot steering fixed; 12 racers, grid, 5…GO!, 4 laps</li>"+
    "<li>👥 <b>Teammate labels</b> — your teammate is just your "+
    "teammate everywhere now; Admin labels where moderation "+
    "is involved</li>"+
@@ -27075,13 +27115,13 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    var exportOk=!!syncData&&Array.isArray(syncData.appeals)&&
     syncData.appeals.length===1&&syncData.appeals[0].status==="pending"&&
     syncData.appeals[0].text.indexOf("play fair")>=0;
-   assert("v2.6.3 appeal submit -> PENDING + rides in Admin Sync export",
+   assert("v2.6.3 appeal submit -> PENDING + rides in Support export",
     bannedShown&&pendingOk&&exportOk,
     "status="+G.appeal.status+" export="+(syncData&&JSON.stringify(syncData.appeals&&syncData.appeals[0]&&syncData.appeals[0].status)));
    var approveCode=b64encodeUtf8(JSON.stringify({v:1,
     kind:"havenfall-enforcement",actions:[{id:"autotest-approve-1",
      type:"approveAppeal",username:playerName(),
-     message:"Second chance, Marke'",by:"Admin HQ"}]}));
+     message:"Second chance, Marke'",by:"Moderation"}]}));
    var imp=importEnforcementCode(approveCode);
    var approvedOk=imp.ok&&G.appeal.status==="approved"&&
     !checkOwnBan()&&
@@ -27104,7 +27144,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    var denyCode=b64encodeUtf8(JSON.stringify({v:1,
     kind:"havenfall-enforcement",actions:[{id:"autotest-deny-1",
      type:"denyAppeal",username:playerName(),
-     message:"Not yet — sit this one out.",by:"Admin HQ"}]}));
+     message:"Not yet — sit this one out.",by:"Moderation"}]}));
    importEnforcementCode(denyCode);
    assert("v2.6.3 appeal DENIED stays banned with message",
     G.appeal.status==="denied"&&checkOwnBan()&&
@@ -27326,7 +27366,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   document.getElementById("bugText").value="Autotest bug: target dummy waved at me";
   document.getElementById("bugSubmitBtn").click();await wait(250);
   var syncBugs=decodeSyncCode(exportSyncCode()).bugReports;
-  assert("bug report saved + included in Admin Sync export",
+  assert("bug report saved + included in Support export",
    G.bugReports.length===bugsBefore+1&&syncBugs.length===bugsBefore+1&&
    syncBugs[0].text.indexOf("Autotest bug")>=0);
   assert("daily + weekly challenges exist (3 each)",
@@ -28540,8 +28580,8 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   assert("hero + Teammate key-art skins",
    SKINS[0].style==="beanie"&&TEAMMATE_SKIN.style==="teammate"&&
    TEAMMATE_SKIN.top===0x6a2a9a);
-  /* report -> enforcement (Admin HQ lives OUTSIDE the game now) */
-  assert("no Admin HQ / PIN in game, Report + Admin Sync present",
+  /* report -> enforcement (Moderation lives OUTSIDE the game now) */
+  assert("no Moderation / PIN in game, Report + Support present",
    !document.getElementById("modHQ")&&!document.getElementById("modBtn")&&
    !document.getElementById("gatePin")&&
    !!document.getElementById("reportBtn")&&
@@ -28549,7 +28589,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    !!document.getElementById("banImportBtn"));
   log("MARKER adminsync");
   var syncData=decodeSyncCode(exportSyncCode());
-  assert("Admin Sync export shape (accounts/reports/audit)",
+  assert("Support export shape (accounts/reports/audit)",
    syncData.v===1&&syncData.kind==="havenfall-sync"&&
    syncData.accounts.length>50&&Array.isArray(syncData.reports)&&
    Array.isArray(syncData.audit)&&
@@ -28563,7 +28603,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    return a.username==="Teammate"});
   var botAccts=syncData.accounts.filter(function(a){
    return a.type==="bot"});
-  assert("Admin Sync accounts: you + Teammate + ALL bots, typed + full fields",
+  assert("Support accounts: you + Teammate + ALL bots, typed + full fields",
    !!meAcct&&meAcct.type==="player"&&!!meAcct.accountId&&
    typeof meAcct.xp==="number"&&!!meAcct.platform&&
    ["active","warned","banned"].indexOf(meAcct.status)>=0&&
@@ -28595,7 +28635,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   assert("confirmed aimbot -> instant 30-day ban",act2.indexOf("30-DAY")>=0&&
    isBannedName(aimCase.reported),act2);
   var repCase=submitReport("EmberFox","Stream Sniping","knew where I was");
-  assert("report stored for Admin Sync export",G.mod.cases[0]===repCase&&repCase.status==="open");
+  assert("report stored for Support export",G.mod.cases[0]===repCase&&repCase.status==="open");
   dismissCase(repCase);
   assert("dismissed report = strike 1 for reporter, no punishment yet",
    modRecord(playerName()).falseStrikes===1&&!modRecord(playerName()).falseWarned&&
@@ -28659,7 +28699,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   var actRes=importEnforcementCode(actCode);
   assert("enforcement warn+ban actions apply + audit logged",
    actRes.applied===2&&isBannedName("MapleMoss")&&
-   G.mod.audit.some(function(a){return a.action.indexOf("Admin Sync")===0}));
+   G.mod.audit.some(function(a){return a.action.indexOf("Support")===0}));
   importEnforcementCode(b64encodeUtf8(JSON.stringify({v:1,
    kind:"havenfall-enforcement",actions:[{type:"unban",username:"MapleMoss",
    by:"Admin",at:Date.now()+3}]})));
@@ -28745,15 +28785,15 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   document.getElementById("acctConfirm").click();
   await waitFor(function(){return G.state==="lobby"},8000,"lobby after forced rename");
   assert("forced rename with clean name enters lobby",playerName()==="Darkness");
-  /* Admin Sync fields type normally too */
+  /* Support fields type normally too */
   var syncBox=document.getElementById("syncImportBox");
   syncBox.focus();syncBox.value="";
   "wasd".split("").forEach(function(ch){
    syncBox.dispatchEvent(new KeyboardEvent("keydown",{key:ch,bubbles:true}));
    syncBox.value+=ch;
   });
-  assert("Admin Sync field types w/a/s/d normally",syncBox.value==="wasd");
-  assert("still no Admin HQ/PIN after everything",
+  assert("Support field types w/a/s/d normally",syncBox.value==="wasd");
+  assert("still no Moderation/PIN after everything",
    !document.getElementById("modHQ")&&!document.getElementById("gatePin"));
   /* ---- username uniqueness ---- */
   assert("bot name taken (exact + variants)",
@@ -29140,7 +29180,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   assert("v2.7 Horse Race LTM label",
    modeLabelText().indexOf("HORSE RACE")>=0,modeLabelText());
   G.matchKind="br";G.ltm=null;G.mode=savedMode;updatePartyUI();
-  /* anti-cheat flags into evidence + Admin Sync */
+  /* anti-cheat flags into evidence + Support */
   var cheat={name:"Cheaty",shots:40,hits:38,headshots:30,
    elims:9,dmgDealt:900,path:[]};
   v27.acFlag(cheat,"speed","moved at 22.0 m/s on foot (sprint max 10.9)");
@@ -29148,7 +29188,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
   assert("v2.7 anti-cheat speed+aim flags",
    ev270.flags.length>=3,JSON.stringify(ev270.flags));
   var sync270=decodeSyncCode(exportSyncCode());
-  assert("v2.7 anti-cheat rides in Admin Sync export",
+  assert("v2.7 anti-cheat rides in Support export",
    !!sync270.v27&&!!sync270.v27.antiCheat);
   /* clip */
   assert("v2.7 clip buttons present",
@@ -29484,6 +29524,26 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    G.match.all=fullAll29;
    G.matchKind=savedKind29;G.ltm=savedLtm29;
    enterLobby();
+   assert("v3.0.2 horse entry leaves loading screen",
+    !document.getElementById("loading").classList.contains("on"));
+   /* LTM queues wait for real players first (30s), then bot-fill */
+   G.matchKind="ltm";G.ltm="horserace";G.mode="solo";
+   startMatchmaking();
+   assert("v3.0.2 horse queue waits real-first, total 12",
+    G.state==="matchmaking"&&window.__mm.publicQueue&&
+    window.__mm.phase==="queue"&&window.__mm.total===12&&
+    window.__mm.botFillIn>25,
+    JSON.stringify(window.__mm));
+   enterLobby();
+   G.matchKind="ltm";G.ltm="burger";G.mode="solo";
+   startMatchmaking();
+   assert("v3.0.2 burger queue waits real-first, total 50",
+    G.state==="matchmaking"&&window.__mm.publicQueue&&
+    window.__mm.phase==="queue"&&window.__mm.total===50&&
+    window.__mm.botFillIn>25,
+    JSON.stringify(window.__mm));
+   enterLobby();
+   G.matchKind=savedKind29;G.ltm=savedLtm29;
    assert("v2.9 lobby cleanup removes race HUD/mode",
     !document.body.classList.contains("raceMode")&&
     document.getElementById("raceHud").style.display==="none");
@@ -29718,4 +29778,81 @@ window.__rtc30={start:rtcStart30,stop:rtcStop30,
  room:function(){return rtc30.room}};
 </script>
 
+
+<script>
+"use strict";
+/* Live presence heartbeat + instant leave: Moderation Live Matches
+   clears the second you leave/close, stale entries prune in ~10s. */
+(function(){
+ var liveMatchId=null,queued=false;
+ function sess(){return window.__serverSession||null}
+ function post(path,body,beacon){
+  var s=sess();if(!s)return Promise.resolve(null);
+  body=body||{};body.token=s.token;
+  if(beacon&&navigator.sendBeacon){
+   try{return Promise.resolve(navigator.sendBeacon(path,
+    new Blob([JSON.stringify(body)],{type:"application/json"})))}catch(e){}
+  }
+  return fetch(path,{method:"POST",headers:{"Content-Type":"application/json",
+   Authorization:"Bearer "+s.token},body:JSON.stringify(body),
+   keepalive:!!beacon}).then(function(r){return r.json()}).catch(function(){return null});
+ }
+ function queueLive(){
+  if(!sess()||!window.__hasGameServer||queued)return;
+  if(G.matchKind==="practice"||G.matchKind==="freeroam")return;
+  queued=true;
+  var mode=G.matchKind==="ltm"?G.ltm:
+   G.mode==="duos"?"duos":G.mode==="squads"?"squads":"solo";
+  var label=G.matchKind==="ltm"?(G.ltm==="horserace"?"Horse Race LTM":"Burger Town Only LTM"):
+   mode==="solo"?"Solo":mode==="duos"?"Duos":"Squads";
+  post("/api/match/queue",{mode:mode,label:label,
+   teamMode:G.mode}).then(function(r){
+   if(r&&r.match){liveMatchId=r.match.matchId;
+    window.__serverQueue={mode:mode,real:r.match.realCount,
+     total:r.match.total,phase:r.match.phase,
+     queueEndsAt:r.match.queueEndsAt};
+    pollQueue(mode)}
+  });
+ }
+ function pollQueue(mode){
+  var iv=setInterval(function(){
+   if(G.state!=="matchmaking"||!liveMatchId){
+    clearInterval(iv);return}
+   fetch("/api/match/status?matchId="+liveMatchId,
+    {headers:{Authorization:"Bearer "+sess().token}})
+    .then(function(r){return r.json()})
+    .then(function(r){if(r&&r.match)
+     window.__serverQueue={mode:mode,real:r.match.realCount,
+      total:r.match.total,phase:r.match.phase,
+      queueEndsAt:r.match.queueEndsAt}})
+    .catch(function(){});
+  },1000);
+ }
+ function leaveLive(beacon){
+  if(!liveMatchId&&!queued)return;
+  var id=liveMatchId;liveMatchId=null;queued=false;
+  window.__serverQueue=null;
+  post("/api/match/leave",{matchId:id},beacon);
+ }
+ var _sm=startMatchmaking;
+ startMatchmaking=function(){_sm();if(G.state==="matchmaking")queueLive()};
+ var _el=enterLobby;
+ enterLobby=function(){leaveLive(false);return _el()};
+ var _fm=finishMatch;
+ finishMatch=function(won,dead,attacker){
+  var r=_fm(won,dead,attacker);
+  setTimeout(function(){leaveLive(false)},1500);
+  return r;
+ };
+ setInterval(function(){
+  if(!sess()||!window.__hasGameServer)return;
+  post("/api/heartbeat",{room:liveMatchId||(G.state==="lobby"?"LOBBY":G.state),
+   matchId:liveMatchId});
+ },2500);
+ window.addEventListener("beforeunload",function(){leaveLive(true)});
+ window.addEventListener("pagehide",function(){leaveLive(true)});
+ window.__livePresence={queue:queueLive,leave:leaveLive,
+  get matchId(){return liveMatchId}};
+})();
+</script>
 </body></html>

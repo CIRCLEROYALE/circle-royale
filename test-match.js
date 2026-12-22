@@ -132,9 +132,46 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const rv = await api('/api/match/revive', { matchId: mid2, target: downed }, reviver.body.token);
     check('teammate revive server-side', rv.body.ok === true, JSON.stringify(rv.body));
 
+    await api('/api/heartbeat', { matchId: mid2 }, a.body.token);
+    await api('/api/heartbeat', { matchId: mid2 }, b.body.token);
+    await api('/api/heartbeat', { matchId: mid2 }, c.body.token);
     const adm = await api('/api/admin/login', { role: 'Owner', pin: '1111', adminKey: 'test-key' });
     const ov = await api('/api/admin/overview', null, adm.body.adminToken);
-    check('HQ sees live match', ov.body.matches && ov.body.matches.some(m => m.id === mid && m.real === 2 && m.bots === 98) && ov.body.matches.length >= 2);
+    check('HQ sees live match, old empty match already gone', ov.body.matches && ov.body.matches.some(m => m.id === mid2 && m.real === 3) && !ov.body.matches.some(m => m.id === mid), JSON.stringify(ov.body.matches.map(m=>[m.id,m.real])));
+
+    // leave removes immediately from HQ live matches (no stale delay)
+    const lv = await api('/api/match/leave', { matchId: mid2 }, c.body.token);
+    const ovL = await api('/api/admin/overview', null, adm.body.adminToken);
+    const mAfter = ovL.body.matches.find(m => m.id === mid2);
+    check('leave removes player from HQ instantly', lv.body.removed === true && mAfter && mAfter.real === 2 &&
+      !mAfter.players.some(p => p.username === 'MatchC'), JSON.stringify(mAfter && mAfter.real));
+    await api('/api/match/leave', { matchId: mid2 }, a.body.token);
+    await api('/api/match/leave', { matchId: mid2 }, b.body.token);
+    const ovL2 = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('empty match gone from HQ instantly', !ovL2.body.matches.some(m => m.id === mid2));
+    // LTM queues: real players first, bot-fill to LTM total (12 / 50)
+    const qh1 = await api('/api/match/queue', { mode: 'horserace', label: 'Horse Race LTM' }, a.body.token);
+    const qh2 = await api('/api/match/queue', { mode: 'horserace', label: 'Horse Race LTM' }, b.body.token);
+    check('horse queue: same match, 2 real, total 12, waits in queue',
+      qh1.body.match.matchId === qh2.body.match.matchId && qh2.body.match.realCount === 2 &&
+      qh2.body.match.total === 12 && qh2.body.match.phase === 'queue',
+      JSON.stringify([qh2.body.match.realCount, qh2.body.match.total, qh2.body.match.phase]));
+    await sleep(900); // shortened 30s window -> bot-fill
+    let sth = await api('/api/match/status?matchId=' + qh1.body.match.matchId, null, a.body.token);
+    check('horse bot-fill to 12 after queue window',
+      sth.body.match.phase === 'staging' && sth.body.match.botCount === 10,
+      sth.body.match.phase + ' bots=' + sth.body.match.botCount);
+    await api('/api/match/leave', { matchId: qh1.body.match.matchId }, a.body.token);
+    await api('/api/match/leave', { matchId: qh1.body.match.matchId }, b.body.token);
+    const qb1 = await api('/api/match/queue', { mode: 'burger', label: 'Burger Town Only LTM' }, a.body.token);
+    check('burger queue: total 50, waits for real players',
+      qb1.body.match.total === 50 && qb1.body.match.phase === 'queue' && qb1.body.match.realCount === 1);
+    await sleep(900);
+    let stb = await api('/api/match/status?matchId=' + qb1.body.match.matchId, null, a.body.token);
+    check('burger bot-fill to 50 after queue window',
+      stb.body.match.phase === 'staging' && stb.body.match.botCount === 49,
+      stb.body.match.phase + ' bots=' + stb.body.match.botCount);
+    await api('/api/match/leave', { matchId: qb1.body.match.matchId }, a.body.token);
     ctrlB.abort();
   } catch (e) { console.error(e); fail++; }
   console.log(`\n${pass} passed, ${fail} failed`);

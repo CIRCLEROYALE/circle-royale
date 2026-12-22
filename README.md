@@ -99,3 +99,27 @@ official developer programs. Don't reuse a real password as your PIN.
 
 ## Update: real friends + Admin HQ profiles
 Friends ADD searches real server accounts only (no bot directory). Teammate appears in search as an Admin teammate and is added only by request — never auto-added. Admin HQ: click any account for profile (level/XP/wins/elims/online/last login/friends/history/reports/appeals), report evidence, and Live Matches tab.
+
+## Update: staff accounts + live-match freshness + Horse Race fix
+Admin HQ Staff tab (Owner only): create a Manager or Employee with their
+email, copy the one-time message (email + `CR-XXXX-XXXX` code) and send it
+to them. They sign in at `/admin.html` with email + code — no admin key.
+Manager: view, warn, resolve reports, report/appeal notes. No bans, no
+appeal decisions, no staff creation. Employee: view + report/appeal notes
+only. Owner can disable (kills their session instantly), reset code (old
+code dies), or delete staff. Every staff action is audit-logged. Staff
+records live in `data/staff.json` (codes stored hashed, shown once).
+
+Live Matches: the game heartbeats every 2.5s, leaving/closing removes you
+from HQ instantly, and anything with no heartbeat for ~10s is pruned.
+HQ auto-refreshes every 3s.
+
+Horse Race: fixed the setup crash (`h.group`/`e.group` on objects that use
+`h.g`/`e.char.group`) and the old 8-racer AI overriding bot steering, plus
+bot stuck-rescue back onto the track.
+
+## Admin HQ is private/separate
+HQ is NOT linked anywhere in the game, sign-in, or launcher. Only people
+Marke'/Admin send the direct `/admin.html` link to can reach it: staff sign
+in with email + code, Owner/Admin with PIN + admin key. Page is noindex
+(meta + X-Robots-Tag + robots.txt) and never posted publicly.

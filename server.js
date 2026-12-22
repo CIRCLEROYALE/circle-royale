@@ -27,6 +27,7 @@ const PUBLIC = path.join(__dirname, 'public');
 fs.mkdirSync(DATA, { recursive: true });
 const ACCOUNTS_FILE = path.join(DATA, 'accounts.json');
 const MOD_FILE = path.join(DATA, 'moderation.json');
+const STAFF_FILE = path.join(DATA, 'staff.json');
 
 function load(f, fb) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fb; } }
 function save(f, o) { fs.writeFileSync(f, JSON.stringify(o, null, 2)); }
@@ -45,6 +46,18 @@ let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps d
  if(changed)save(ACCOUNTS_FILE,accounts);})();
 
 let moderation = load(MOD_FILE, { reports: [], appeals: [], audit: [] });
+let staff = load(STAFF_FILE, {}); // emailLower -> {id,email,name,role,salt,codeHash,disabled,createdAt,createdBy,lastLogin}
+if (!staff || typeof staff !== 'object' || Array.isArray(staff)) staff = {};
+function saveStaff(){ save(STAFF_FILE, staff); }
+function staffView(r){ return r?{id:r.id,email:r.email,name:r.name,role:r.role,disabled:!!r.disabled,createdAt:r.createdAt,createdBy:r.createdBy,lastLogin:r.lastLogin||null}:null; }
+function genStaffCode(){ const abc='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const part=n=>Array.from({length:n},()=>abc[crypto.randomInt(abc.length)]).join(''); return 'CR-'+part(4)+'-'+part(4); }
+const PERMISSIONS={
+ Owner:['view','warn','ban','reportResolve','reportNote','appealNote','appealDecide','staffView','staffManage'],
+ Admin:['view','warn','ban','reportResolve','reportNote','appealNote','appealDecide','staffView'],
+ Manager:['view','warn','reportResolve','reportNote','appealNote'],
+ Employee:['view','reportNote','appealNote']};
+function can(admin,perm){ return !!admin && (PERMISSIONS[admin.role]||[]).includes(perm); }
+function permissionsFor(role){ return PERMISSIONS[role]||[]; }
 for (const a of Object.values(accounts)) { ensureAccount(a);
   for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked'])
     a[k] = a[k].map(n => n === 'Teammate' ? 'Teammate' : n); }
@@ -75,7 +88,7 @@ function audit(by, action, target, detail) {
 }
 function presenceList() {
   const now = Date.now();
-  for (const [u, p] of presence) if (now - p.lastSeen > 30000) presence.delete(u);
+  for (const [u, p] of presence) if (now - p.lastSeen > 10000) presence.delete(u);
   return [...presence.values()];
 }
 function partyState(code) {
@@ -105,10 +118,19 @@ function authUser(req, body) {
 }
 function authAdmin(req, body) {
   const t = (req.headers.authorization || '').replace('Bearer ', '') || (body && body.adminToken);
-  if (adminSessions.has(t)) return adminSessions.get(t);
+  if (adminSessions.has(t)) {
+    const sess = adminSessions.get(t);
+    if (sess.staffId) { // staff sessions die the second Owner disables/deletes/resets them
+      const rec = Object.values(staff).find(r => r.id === sess.staffId);
+      if (!rec || rec.disabled) { adminSessions.delete(t); return null; }
+      sess.role = rec.role; sess.name = rec.name; sess.email = rec.email;
+    }
+    return sess;
+  }
   if (req.headers['x-admin-key'] === ADMIN_KEY) return { role: 'Owner', name: "Marke' (key)" };
   return null;
 }
+function killStaffSessions(staffId){ for(const [t,sess] of adminSessions) if(sess.staffId===staffId) adminSessions.delete(t); }
 function touch(username, extra) {
   const p = presence.get(username) || { username, room: 'LOBBY', party: null, ready: false };
   Object.assign(p, extra || {}, { lastSeen: Date.now() });
@@ -121,7 +143,7 @@ function relationOf(me,name){ if(!me) return 'none'; if(me.username===name) retu
   if((me.blocked||[]).includes(name)) return 'blocked'; if((me.friends||[]).includes(name)) return 'friend';
   if((me.friendRequestsIn||[]).includes(name)) return 'in'; if((me.friendRequestsOut||[]).includes(name)) return 'out'; return 'none';}
 function friendView(me,name){ if(name==='Teammate') return {username:'Teammate',level:17,xp:0,wins:0,elims:0,online:true,isTeammate:true,
-    status:'Online — Admin teammate',relation:relationOf(me,'Teammate')};
+    status:'Online',relation:relationOf(me,'Teammate')};
   const a=findAccount(name); if(!a) return null; const on=presence.has(a.username);
   return {username:a.username,level:a.level,xp:a.xp,wins:a.wins,elims:a.elims,matches:a.matches||0,online:on,
     status:on?'Online — in lobby':'Offline',lastLogin:a.lastLogin||null,relation:relationOf(me,a.username)};}
@@ -195,13 +217,13 @@ function matchPlayer(p) {
   return { username: p.username, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch,
     speed: p.speed, state: p.state, crouch: p.crouch, weapon: p.weapon, anim: p.anim,
     hp: Math.round(p.hp), shield: Math.round(p.shield), alive: p.alive, knocked: p.knocked,
-    elims: p.elims, placement: p.placement || 0 };
+    elims: p.elims, placement: p.placement || 0, lastSeen: p.lastSeen || p.lastStateAt || null };
 }
 function matchSnapshot(m) {
   const now = Date.now();
   return { matchId: m.id, mode: m.mode, phase: m.phase, serverNow: now,
     queueEndsAt: m.queueEndsAt, stagingEndsAt: m.stagingEndsAt, jetcarEndsAt: m.jetcarEndsAt,
-    playStartAt: m.playStartAt, total: MATCH_TOTAL, realCount: m.players.size,
+    playStartAt: m.playStartAt, total: m.total || MATCH_TOTAL, label: m.label || m.mode, realCount: m.players.size,
     botCount: m.botCount, botNames: m.botNames, lootSeed: m.lootSeed, busAngle: m.busAngle,
     circle: circleAt(m, now), winner: m.winner,
     players: [...m.players.values()].map(matchPlayer) };
@@ -222,7 +244,7 @@ function elimPlayer(m, p, attacker, weapon) {
     by: attacker ? attacker.username : null, weapon: weapon || null, placement: p.placement });
   const aliveReal = [...m.players.values()].filter(x => x.alive);
   if (aliveReal.length === 1 && m.botCount === 0) {
-    m.winner = aliveReal[0].username; m.phase = 'ended';
+    m.winner = aliveReal[0].username; m.phase = 'ended'; m.endedAt = Date.now();
     creditAccount(m.winner, a => { a.wins = (a.wins || 0) + 1; });
     broadcastMatch(m, 'matchEnd', { matchId: m.id, winner: m.winner });
   }
@@ -252,9 +274,41 @@ function damageMatchPlayer(m, p, amt, attacker, weapon) {
       weapon, dmg: amt, hp: Math.round(p.hp), shield: Math.round(p.shield), knocked: false });
   }
 }
+function removeFromMatch(username, reason) {
+  const m = matches.get(playerMatch.get(username));
+  if (!m || !m.players.has(username)) { playerMatch.delete(username); return false; }
+  const p = m.players.get(username);
+  const wasAlive = p.alive;
+  m.players.delete(username); playerMatch.delete(username);
+  m.lastActivity = Date.now();
+  broadcastMatch(m, 'matchLeft', { matchId: m.id, username, reason: reason || 'Left match' });
+  if (m.players.size === 0) { matches.delete(m.id); return true; }
+  const aliveReal = [...m.players.values()].filter(x => x.alive);
+  if (wasAlive && m.phase === 'play' && aliveReal.length === 1 && m.botCount === 0 && !m.winner) {
+    m.winner = aliveReal[0].username; m.phase = 'ended'; m.endedAt = Date.now();
+    creditAccount(m.winner, a => { a.wins = (a.wins || 0) + 1; });
+    broadcastMatch(m, 'matchEnd', { matchId: m.id, winner: m.winner });
+  }
+  broadcastMatch(m, 'match');
+  return true;
+}
+function pruneStaleMatches(now) {
+  for (const m of [...matches.values()]) {
+    for (const p of [...m.players.values()]) {
+      const seen = p.lastSeen || p.lastStateAt || m.createdAt;
+      if (now - seen > 10000) removeFromMatch(p.username, 'Disconnected (no heartbeat)');
+    }
+    const cur = matches.get(m.id); if (!cur) continue;
+    if (cur.players.size === 0) matches.delete(cur.id);
+    else if (cur.phase === 'ended' && now - (cur.endedAt || cur.createdAt) > 30000) {
+      for (const u of cur.players.keys()) playerMatch.delete(u);
+      matches.delete(cur.id);
+    }
+  }
+}
 function startStaging(m) {
   m.phase = 'staging';
-  m.botCount = Math.max(0, MATCH_TOTAL - m.players.size);
+  m.botCount = Math.max(0, (m.total || MATCH_TOTAL) - m.players.size);
   m.botNames = Array.from({ length: m.botCount },
     (_, i) => BOT_FILL_NAMES[i % BOT_FILL_NAMES.length] + (i >= BOT_FILL_NAMES.length ? Math.floor(i / BOT_FILL_NAMES.length) + 1 : ''));
   m.stagingEndsAt = Date.now() + MATCH_STAGING_MS;
@@ -265,8 +319,9 @@ function startStaging(m) {
 }
 setInterval(() => {
   const now = Date.now();
+  pruneStaleMatches(now);
   for (const m of matches.values()) {
-    if (m.phase === 'queue' && (now >= m.queueEndsAt || m.players.size >= MATCH_TOTAL)) startStaging(m);
+    if (m.phase === 'queue' && (now >= m.queueEndsAt || m.players.size >= (m.total || MATCH_TOTAL))) startStaging(m);
     else if (m.phase === 'staging' && now >= m.stagingEndsAt) {
       m.phase = 'jetcar'; m.jetcarEndsAt = now + MATCH_JETCAR_MS; broadcastMatch(m, 'matchPhase');
     } else if (m.phase === 'jetcar' && now >= m.jetcarEndsAt) {
@@ -279,7 +334,7 @@ setInterval(() => {
         const c = circleAt(m, now);
         for (const p of m.players.values()) {
           if (!p.alive || p.state === 'bus' || p.state === 'fall') continue;
-          if (Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
+          if (m.mode !== 'horserace' && Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
             damageMatchPlayer(m, p, c.dps, null, 'Riftwall');
           if (p.knocked && now - (p.knockedAt || now) > 60000)
             elimPlayer(m, p, null, 'Bleed out');
@@ -289,10 +344,7 @@ setInterval(() => {
     } else if (m.phase === 'staging' || m.phase === 'jetcar' || m.phase === 'queue') {
       broadcastMatch(m, 'match');
     }
-    if ((m.phase === 'ended' || m.players.size === 0) && now - m.createdAt > 3600000) {
-      for (const u of m.players.keys()) playerMatch.delete(u);
-      matches.delete(m.id);
-    }
+    if (m.players.size === 0) matches.delete(m.id);
   }
 }, 200);
 
@@ -312,11 +364,14 @@ const server = http.createServer(async (req, res) => {
   // ---- static pages: game at /, HQ /admin.html ----
   if (req.method === 'GET' && !p.startsWith('/api/')) {
     if (p === '/index.html') { res.writeHead(302, { Location: '/' }); return res.end(); }
+    if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /admin.html\nDisallow: /api/\n'); }
     const rel = p === '/' ? 'game.html' : p.slice(1);
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
       return sendJson(res, 404, { error: 'Not found' });
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    const headers = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' };
+    if (rel === 'admin.html') { headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'; headers['Cache-Control'] = 'no-store'; }
+    res.writeHead(200, headers);
     return fs.createReadStream(file).pipe(res);
   }
 
@@ -355,6 +410,7 @@ const server = http.createServer(async (req, res) => {
     const u = sessions.get(t);
     if (t) sessions.delete(t);
     if (u) {
+      removeFromMatch(u, 'Logged out');
       presence.delete(u);
       for (const [code, party] of parties) {
         if (party.members.delete(u)) {
@@ -377,7 +433,9 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req); const u = authUser(req, body);
     if (!u) return sendJson(res, 401, { error: 'Login first' });
     touch(u, { room: body.room || 'LOBBY' });
-    return sendJson(res, 200, { online: presenceList() });
+    const hm = matches.get(body.matchId || playerMatch.get(u));
+    if (hm && hm.players.has(u)) { const hp = hm.players.get(u); hp.lastSeen = Date.now(); hm.lastActivity = Date.now(); }
+    return sendJson(res, 200, { online: presenceList(), matchId: hm ? hm.id : null });
   }
 
 
@@ -482,34 +540,35 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/match/queue' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
     if (!u) return sendJson(res, 401, { error: 'Login first' });
-    const mode = ['solo', 'duos', 'squads'].includes(body.mode) ? body.mode : 'solo';
-    const teamSize = mode === 'squads' ? 4 : mode === 'duos' ? 2 : 1;
+    const mode = ['solo', 'duos', 'squads', 'horserace', 'burger'].includes(body.mode) ? body.mode : 'solo';
+    const teamMode = ['duos', 'squads'].includes(body.teamMode) ? body.teamMode : 'solo';
+    const teamSize = mode === 'horserace' ? 1 :
+      (mode === 'burger' ? teamMode : mode) === 'squads' ? 4 :
+      (mode === 'burger' ? teamMode : mode) === 'duos' ? 2 : 1;
+    const total = mode === 'horserace' ? 12 : mode === 'burger' ? 50 : MATCH_TOTAL;
     // already in a live match? hand it back (reconnect)
     const existing = matches.get(playerMatch.get(u));
     if (existing && existing.phase !== 'ended' && existing.players.has(u)) {
       const meOld = existing.players.get(u);
       if (existing.mode === mode && meOld.alive)
         return sendJson(res, 200, { match: matchSnapshot(existing), you: u });
-      // dead, or queueing a different mode: leave the old match first
-      if (existing.phase === 'queue') existing.players.delete(u);
-      else if (meOld.alive) elimPlayer(existing, meOld, null, 'Left match');
-      playerMatch.delete(u);
+      removeFromMatch(u, 'Queued a different match');
     }
-    let m = [...matches.values()].find(x => x.phase === 'queue' && x.mode === mode && x.players.size < MATCH_TOTAL);
+    let m = [...matches.values()].find(x => x.phase === 'queue' && x.mode === mode && x.players.size < (x.total || MATCH_TOTAL));
     if (!m) {
-      m = { id: 'M' + crypto.randomBytes(4).toString('hex').toUpperCase(), mode, teamSize,
+      m = { id: 'M' + crypto.randomBytes(4).toString('hex').toUpperCase(), mode, teamSize, total,
         phase: 'queue', createdAt: Date.now(), queueEndsAt: Date.now() + MATCH_QUEUE_MS,
         stagingEndsAt: 0, jetcarEndsAt: 0, playStartAt: 0, players: new Map(), teamKeys: new Map(),
         botCount: 0, botNames: [], lootSeed: crypto.randomBytes(4).readUInt32LE(0),
-        busAngle: Math.random() * Math.PI * 2, circle: genCircle(), winner: null, lastStormTick: 0 };
+        busAngle: Math.random() * Math.PI * 2, circle: genCircle(), winner: null, lastStormTick: 0, lastActivity: Date.now(), label: String(body.label || mode).slice(0, 40) };
       matches.set(m.id, m);
     }
     const teamKey = body.partyCode ? 'party:' + String(body.partyCode).toUpperCase() : 'solo:' + u;
     if (!m.teamKeys.has(teamKey)) m.teamKeys.set(teamKey, m.teamKeys.size + 1);
     m.players.set(u, { username: u, team: m.teamKeys.get(teamKey),
-      x: 1095, y: 2.4, z: 430, yaw: 0, pitch: 0, speed: 0, state: 'spawn', crouch: 0,
+      x: mode === 'horserace' ? 5200 : 1095, y: 2.4, z: mode === 'horserace' ? -5200 : 430, yaw: 0, pitch: 0, speed: 0, state: 'spawn', crouch: 0,
       weapon: null, anim: 'idle', hp: 100, shield: 0, alive: true, knocked: false,
-      knockedHp: 100, elims: 0, placement: 0, lastStateAt: Date.now(), lastShotAt: 0, speedFlags: 0 });
+      knockedHp: 100, elims: 0, placement: 0, lastStateAt: Date.now(), lastSeen: Date.now(), lastShotAt: 0, speedFlags: 0 });
     playerMatch.set(u, m.id); touch(u, { room: m.id });
     broadcastMatch(m, 'match');
     return sendJson(res, 200, { match: matchSnapshot(m), you: u });
@@ -527,7 +586,8 @@ const server = http.createServer(async (req, res) => {
     const now = Date.now();
     const x = +body.x, y = +body.y, z = +body.z;
     if (![x, y, z].every(Number.isFinite)) return sendJson(res, 400, { error: 'Bad position' });
-    if (Math.hypot(x, z) > 1400 || y < -10 || y > 320)
+    const inRace = m.mode === 'horserace' && Math.hypot(x - 5200, z + 5200) < 520;
+    if ((!inRace && Math.hypot(x, z) > 1400) || y < -10 || y > 320)
       return sendJson(res, 400, { error: 'Out of bounds', rejected: true });
     const state = ['spawn', 'bus', 'fall', 'ground'].includes(body.state) ? body.state : 'ground';
     const dt = Math.max(.05, (now - pl.lastStateAt) / 1000);
@@ -539,7 +599,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: false, rejected: true, reason: 'speed',
         x: pl.x, y: pl.y, z: pl.z });
     }
-    pl.x = x; pl.y = y; pl.z = z; pl.state = state; pl.lastStateAt = now;
+    pl.x = x; pl.y = y; pl.z = z; pl.state = state; pl.lastStateAt = now; pl.lastSeen = now; m.lastActivity = now;
     pl.yaw = +body.yaw || 0; pl.pitch = +body.pitch || 0;
     pl.speed = Math.min(60, Math.abs(+body.speed || 0));
     pl.crouch = Math.max(0, Math.min(1, +body.crouch || 0));
@@ -603,13 +663,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/match/leave' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
-    const m = matches.get(body.matchId || playerMatch.get(u));
-    if (m && u && m.players.has(u)) {
-      if (m.phase === 'queue') { m.players.delete(u); playerMatch.delete(u); }
-      else elimPlayer(m, m.players.get(u), null, 'Left match');
-      broadcastMatch(m, 'match');
-    }
-    return sendJson(res, 200, { ok: true });
+    const removed = u ? removeFromMatch(u, 'Left match') : false;
+    if (u) touch(u, { room: 'LOBBY' });
+    return sendJson(res, 200, { ok: true, removed });
   }
 
 
@@ -686,6 +742,17 @@ const server = http.createServer(async (req, res) => {
   // ---- Admin HQ (real): login Owner/Admin PIN + admin key, then data auto from DB ----
   if (p === '/api/admin/login' && req.method === 'POST') {
     const body = await readBody(req);
+    if (body.email || body.code) { // staff: email + code Marke' sent them, no admin key needed
+      const rec = staff[String(body.email || '').trim().toLowerCase()];
+      const code = String(body.code || '').trim().toUpperCase();
+      if (!rec || rec.disabled || hashPin(code, rec.salt) !== rec.codeHash)
+        return sendJson(res, 401, { error: rec && rec.disabled ? 'Staff account disabled — ask Marke\'' : 'Wrong staff email or code' });
+      rec.lastLogin = Date.now(); saveStaff();
+      const staffAdmin = { role: rec.role, name: rec.name, email: rec.email, staffId: rec.id };
+      const token = crypto.randomBytes(16).toString('hex'); adminSessions.set(token, staffAdmin);
+      audit(rec.name + ' (' + rec.role + ')', 'staff-login', rec.email, '');
+      return sendJson(res, 200, { adminToken: token, admin: { ...staffAdmin, permissions: permissionsFor(rec.role) } });
+    }
     if (body.adminKey !== ADMIN_KEY) return sendJson(res, 401, { error: 'Bad admin key' });
     let admin = null;
     if (body.role === 'Owner' && body.pin === OWNER_PIN) admin = { role: 'Owner', name: "Marke'" };
@@ -693,7 +760,7 @@ const server = http.createServer(async (req, res) => {
     if (!admin) return sendJson(res, 401, { error: 'Wrong role PIN' });
     const token = crypto.randomBytes(16).toString('hex'); adminSessions.set(token, admin);
     audit(admin.name, 'admin-login', admin.role, '');
-    return sendJson(res, 200, { adminToken: token, admin });
+    return sendJson(res, 200, { adminToken: token, admin: { ...admin, permissions: permissionsFor(admin.role) } });
   }
   if (p.startsWith('/api/admin/')) {
     const body = req.method === 'POST' ? await readBody(req) : {};
@@ -706,40 +773,101 @@ const server = http.createServer(async (req, res) => {
       appeals: moderation.appeals.filter(x=>x.username===a.username) });
     if (p === '/api/admin/account') { const a=findAccount(url.searchParams.get('username'));
       if(!a) return sendJson(res,404,{error:'No account'}); return sendJson(res,200,{account:adminAccount(a)}); }
-    if (p === '/api/admin/overview') return sendJson(res, 200, {
+    if (p === '/api/admin/overview') { pruneStaleMatches(Date.now()); return sendJson(res, 200, {
+      me: { role: admin.role, name: admin.name, email: admin.email || null, permissions: permissionsFor(admin.role) },
+      staff: can(admin,'staffView') ? Object.values(staff).map(staffView).sort((a,b)=>a.createdAt-b.createdAt) : [],
       accounts: Object.values(accounts).map(adminAccount), reports: moderation.reports,
       appeals: moderation.appeals, audit: moderation.audit, online: presenceList(),
       parties: [...parties.keys()].map(partyState),
-      matches: [...matches.values()].map(m => ({ id: m.id, mode: m.mode, phase: m.phase, real: m.players.size, bots: m.botCount, winner: m.winner, createdAt:m.createdAt, players:[...m.players.values()].map(matchPlayer) })) });
+      matches: [...matches.values()].filter(m => m.phase !== 'ended' && m.players.size > 0)
+        .map(m => ({ id: m.id, mode: m.mode, label: m.label || m.mode, phase: m.phase, real: m.players.size, bots: m.botCount, winner: m.winner, createdAt:m.createdAt, lastActivity:m.lastActivity||m.createdAt, players:[...m.players.values()].map(matchPlayer) })) }); }
     if (p === '/api/admin/accounts') return sendJson(res, 200, { accounts: Object.values(accounts).map(publicAccount) });
     if (p === '/api/admin/reports') return sendJson(res, 200, { reports: moderation.reports });
     if (p === '/api/admin/appeals') return sendJson(res, 200, { appeals: moderation.appeals });
     if (p === '/api/admin/audit') return sendJson(res, 200, { audit: moderation.audit });
+    if (p === '/api/admin/staff' && req.method === 'GET') {
+      if (!can(admin,'staffView')) return sendJson(res, 403, { error: 'Only Owner/Admin can view staff' });
+      return sendJson(res, 200, { staff: Object.values(staff).map(staffView) });
+    }
+    if (p.startsWith('/api/admin/staff/') && req.method === 'POST') {
+      if (!can(admin,'staffManage')) return sendJson(res, 403, { error: 'Only the Owner can manage staff accounts' });
+      if (p === '/api/admin/staff/create') {
+        const email = String(body.email || '').trim().toLowerCase();
+        const name = String(body.name || '').trim().slice(0, 40) || email.split('@')[0];
+        const role = body.role === 'Manager' ? 'Manager' : body.role === 'Employee' ? 'Employee' : null;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(res, 400, { error: 'Enter a valid staff email' });
+        if (!role) return sendJson(res, 400, { error: 'Role must be Manager or Employee' });
+        if (staff[email]) return sendJson(res, 409, { error: 'Staff account already exists for that email' });
+        const code = genStaffCode(); const salt = crypto.randomBytes(8).toString('hex');
+        const rec = { id: 'S' + crypto.randomBytes(6).toString('hex'), email, name, role, salt,
+          codeHash: hashPin(code, salt), disabled: false, createdAt: Date.now(), createdBy: admin.name, lastLogin: null };
+        staff[email] = rec; saveStaff();
+        audit(admin.name, 'staff-create', email, role + ' account created');
+        // code is shown ONCE here so Marke' can send it; only its hash is stored
+        return sendJson(res, 200, { ok: true, staff: staffView(rec), code,
+          sendText: 'CIRCLE ROYALE Admin HQ — sign in at /admin.html with email ' + email + ' and code ' + code + ' (role: ' + role + '). Keep the code private.' });
+      }
+      const rec = Object.values(staff).find(r => r.id === body.id || r.email === String(body.email || '').toLowerCase());
+      if (!rec) return sendJson(res, 404, { error: 'No staff account' });
+      if (p === '/api/admin/staff/disable') {
+        rec.disabled = body.disabled !== false; saveStaff();
+        if (rec.disabled) killStaffSessions(rec.id);
+        audit(admin.name, rec.disabled ? 'staff-disable' : 'staff-enable', rec.email, rec.role);
+        return sendJson(res, 200, { ok: true, staff: staffView(rec) });
+      }
+      if (p === '/api/admin/staff/reset') {
+        const code = genStaffCode(); rec.salt = crypto.randomBytes(8).toString('hex');
+        rec.codeHash = hashPin(code, rec.salt); rec.disabled = false; saveStaff(); killStaffSessions(rec.id);
+        audit(admin.name, 'staff-code-reset', rec.email, rec.role + ' new code issued');
+        return sendJson(res, 200, { ok: true, staff: staffView(rec), code,
+          sendText: 'CIRCLE ROYALE Admin HQ — new code for ' + rec.email + ': ' + code + ' (old code no longer works). Keep it private.' });
+      }
+      if (p === '/api/admin/staff/delete') {
+        delete staff[rec.email]; saveStaff(); killStaffSessions(rec.id);
+        audit(admin.name, 'staff-delete', rec.email, rec.role + ' account deleted');
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 404, { error: 'Not found' });
+    }
+    if (p === '/api/admin/report/note' && req.method === 'POST') {
+      if (!can(admin,'reportNote')) return sendJson(res, 403, { error: 'No permission to note reports' });
+      const r = moderation.reports.find(x => x.id === body.id); if (!r) return sendJson(res, 404, { error: 'No report' });
+      r.notes = r.notes || []; r.notes.push({ by: admin.name + ' (' + admin.role + ')', text: String(body.text || '').slice(0, 300), at: Date.now() });
+      save(MOD_FILE, moderation); audit(admin.name, 'report-note', r.target, '');
+      return sendJson(res, 200, { ok: true, report: r });
+    }
     if (p === '/api/admin/ban' && req.method === 'POST') {
+      if (!can(admin,'ban')) return sendJson(res, 403, { error: admin.role + ' cannot ban — Owner/Admin only' });
+      if (body.banned && ["Marke'", 'Teammate'].includes(String(body.username || '')) && admin.role !== 'Owner')
+        return sendJson(res, 403, { error: 'Owner/Admin accounts cannot be banned by staff' });
       const a = findAccount(body.username); if (!a) return sendJson(res, 404, { error: 'No account' });
       a.banned = !!body.banned; a.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
       pushHistory(a,{type:body.banned?'ban':'unban',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts); audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
       return sendJson(res, 200, { ok: true, account: publicAccount(a) });
     }
     if (p === '/api/admin/warn' && req.method === 'POST') {
+      if (!can(admin,'warn')) return sendJson(res, 403, { error: admin.role + ' cannot warn — Manager or higher' });
       const a = findAccount(body.username); if (!a) return sendJson(res, 404, { error: 'No account' });
       a.warnings = (a.warnings || 0) + 1; pushHistory(a,{type:'warn',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts);
       audit(admin.name, 'warn', a.username, body.reason || '');
       return sendJson(res, 200, { ok: true, account: publicAccount(a) });
     }
     if (p === '/api/admin/report/resolve' && req.method === 'POST') {
+      if (!can(admin,'reportResolve')) return sendJson(res, 403, { error: admin.role + ' cannot resolve reports — Manager or higher' });
       const r = moderation.reports.find(x => x.id === body.id); if (!r) return sendJson(res, 404, { error: 'No report' });
       r.status = body.status === 'confirmed' ? 'confirmed' : 'dismissed'; r.resolvedBy = admin.name; r.resolvedAt = Date.now(); r.resolveNote = String(body.note||'').slice(0,300);
       save(MOD_FILE, moderation); audit(admin.name, 'report-' + r.status, r.target, r.reason);
       return sendJson(res, 200, { ok: true });
     }
     if (p === '/api/admin/appeal/note' && req.method === 'POST') {
+      if (!can(admin,'appealNote')) return sendJson(res, 403, { error: 'No permission to note appeals' });
       const a = moderation.appeals.find(x => x.id === body.id); if (!a) return sendJson(res, 404, { error: 'No appeal' });
       a.notes = a.notes || []; a.notes.push({ by: admin.name, text: String(body.text || '').slice(0, 300), at: Date.now() });
       save(MOD_FILE, moderation); audit(admin.name, 'appeal-note', a.username, '');
       return sendJson(res, 200, { ok: true, appeal: a });
     }
     if (p === '/api/admin/appeal/decide' && req.method === 'POST') {
+      if (!can(admin,'appealDecide')) return sendJson(res, 403, { error: admin.role + ' cannot decide appeals — Owner/Admin only' });
       const ap = moderation.appeals.find(x => x.id === body.id); if (!ap) return sendJson(res, 404, { error: 'No appeal' });
       const a = findAccount(ap.username);
       if (body.approve) {
