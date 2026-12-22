@@ -107,7 +107,17 @@ function broadcastAll(type, data) {
   const msg = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of clients) c.res.write(msg);
 }
-function sendJson(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); }
+function sendJson(res, code, obj) {
+  const headers = { 'Content-Type': 'application/json' };
+  // Standalone Admin HQ HTML (opened as a file / other origin) talks to
+  // the admin API with a bearer token — no cookies, PIN/code still required.
+  if (res._adminCors) {
+    headers['Access-Control-Allow-Origin'] = '*';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Admin-Key';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+  }
+  res.writeHead(code, headers); res.end(JSON.stringify(obj));
+}
 function readBody(req) {
   return new Promise(resolve => { let b = ''; req.on('data', d => b += d);
     req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } }); });
@@ -350,6 +360,16 @@ setInterval(() => {
 
 
 const server = http.createServer(async (req, res) => {
+  if (req.url && (req.url.startsWith('/api/admin/') || req.url.startsWith('/health'))) {
+    res._adminCors = true;
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, { 'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Key',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Max-Age': '86400' });
+      return res.end();
+    }
+  }
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
 
@@ -358,7 +378,7 @@ const server = http.createServer(async (req, res) => {
     let dataOk = true;
     try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
     return sendJson(res, dataOk ? 200 : 503,
-      { ok: dataOk, game: 'CIRCLE ROYALE', friends: 'real-accounts-only', uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
+      { ok: dataOk, game: 'CIRCLE ROYALE', adminCors: true, hqVersion: 'standalone-1', friends: 'real-accounts-only', uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
   }
 
   // ---- static pages: game at /, HQ /admin.html ----
@@ -586,7 +606,9 @@ const server = http.createServer(async (req, res) => {
     const now = Date.now();
     const x = +body.x, y = +body.y, z = +body.z;
     if (![x, y, z].every(Number.isFinite)) return sendJson(res, 400, { error: 'Bad position' });
-    const inRace = m.mode === 'horserace' && Math.hypot(x - 5200, z + 5200) < 520;
+    // Race Isle out-of-bounds block (v3.0.5): client barrier ring is
+    // 248m around (5200,-5200); server allows 260m slack, rejects beyond.
+    const inRace = m.mode === 'horserace' && Math.hypot(x - 5200, z + 5200) <= 260;
     if ((!inRace && Math.hypot(x, z) > 1400) || y < -10 || y > 320)
       return sendJson(res, 400, { error: 'Out of bounds', rejected: true });
     const state = ['spawn', 'bus', 'fall', 'ground'].includes(body.state) ? body.state : 'ground';
@@ -805,7 +827,7 @@ const server = http.createServer(async (req, res) => {
         audit(admin.name, 'staff-create', email, role + ' account created');
         // code is shown ONCE here so Marke' can send it; only its hash is stored
         return sendJson(res, 200, { ok: true, staff: staffView(rec), code,
-          sendText: 'CIRCLE ROYALE Admin HQ — sign in at /admin.html with email ' + email + ' and code ' + code + ' (role: ' + role + '). Keep the code private.' });
+          sendText: 'CIRCLE ROYALE Admin HQ — open the Admin HQ HTML file Marke\' sent you (or /admin.html on the game server) and sign in with email ' + email + ' and code ' + code + ' (role: ' + role + '). Keep the code private.' });
       }
       const rec = Object.values(staff).find(r => r.id === body.id || r.email === String(body.email || '').toLowerCase());
       if (!rec) return sendJson(res, 404, { error: 'No staff account' });

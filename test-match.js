@@ -161,6 +161,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('horse bot-fill to 12 after queue window',
       sth.body.match.phase === 'staging' && sth.body.match.botCount === 10,
       sth.body.match.phase + ' bots=' + sth.body.match.botCount);
+    // Race Isle out-of-bounds: beyond barrier rejected, inside accepted
+    const oob = await api('/api/match/state', { matchId: qh1.body.match.matchId, x: 5200 + 300, y: 2.4, z: -5200, state: 'ground' }, a.body.token);
+    check('race barrier: server rejects position beyond Race Isle edge', oob.body.rejected === true, JSON.stringify(oob.body));
+    const inb = await api('/api/match/state', { matchId: qh1.body.match.matchId, x: 5205, y: 2.4, z: -5200, state: 'ground' }, a.body.token);
+    check('race barrier: server accepts position inside Race Isle', inb.body.ok === true, JSON.stringify(inb.body));
     await api('/api/match/leave', { matchId: qh1.body.match.matchId }, a.body.token);
     await api('/api/match/leave', { matchId: qh1.body.match.matchId }, b.body.token);
     const qb1 = await api('/api/match/queue', { mode: 'burger', label: 'Burger Town Only LTM' }, a.body.token);

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive">
-<title>CIRCLE ROYALE Admin HQ — REAL</title>
+<title>CIRCLE ROYALE Admin HQ — Standalone</title>
 <style>
 *{box-sizing:border-box}body{font-family:system-ui;background:#0b1026;color:#fff;margin:0;padding:16px}
 input,button,select{padding:10px;border-radius:8px;border:0;margin:4px;font-size:15px}
@@ -11,7 +11,12 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 .tabs button{background:#1e293b;color:#fff}.tabs button.on{background:#f59e0b;color:#111}
 </style></head><body>
 <h1>🏢 CIRCLE ROYALE Admin HQ <span class="badge">REAL MODE — live server data</span></h1>
-<p>Accounts, reports, and appeals below come <b>automatically</b> from the game server database. No sync codes.</p>
+<p>Standalone Admin HQ file — separate from the game. It connects to the live game server below. Accounts, reports, and appeals come <b>automatically</b> from that server. No sync codes, nothing to upload to GitHub for this file.</p>
+<div class="card"><h3>Game server</h3>
+<input id="serverUrl" style="min-width:min(420px,90vw)" placeholder="https://circle-royale.onrender.com" autocomplete="url">
+<button class="alt" onclick="checkServer()">Check server</button>
+<span id="serverMsg"></span>
+<p><small>Default is the live Render server. Only change this if the game moves to a new address. Free server may take ~50s to wake on first check. Your PIN/code/key are never saved in this file.</small></p></div>
 <div id="login" class="card">
   <h3>Owner / Admin sign in</h3>
   <select id="role"><option>Owner</option><option>Admin</option></select>
@@ -26,7 +31,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
   <p id="msg"></p>
 </div>
 <div id="hq" style="display:none">
-  <p>Signed in: <b id="who"></b> <button class="alt" onclick="refresh()">↻ Refresh</button> <span id="counts"></span></p>
+  <p>Signed in: <b id="who"></b> <button class="alt" onclick="refresh()">↻ Refresh</button> <button class="ghost" onclick="signOut()">Sign out</button> <span id="counts"></span></p>
   <div class="tabs">
     <button class="on" onclick="tab('accounts',this)">Accounts</button>
     <button onclick="tab('reports',this)">Reports</button>
@@ -45,19 +50,50 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 </div>
 <script>
 let adminToken=null,data=null,me=null,refreshTimer=null,lastStaffCodeHtml='';
-const can=perm=>!!(me&&me.permissions&&me.permissions.includes(perm));
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:body?JSON.stringify(body):undefined});return r.json();}
-async function adminLogin(){
-  const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({role:$('role').value,pin:$('pin').value,adminKey:$('key').value})}).then(x=>x.json());
+const can=perm=>!!(me&&me.permissions&&me.permissions.includes(perm));
+const DEFAULT_SERVER='https://circle-royale.onrender.com';
+function serverBase(){
+  let v=($('serverUrl').value||'').trim().replace(/\/+$/,'');
+  if(!v)v=DEFAULT_SERVER;
+  if(!/^https?:\/\//i.test(v))v='https://'+v;
+  try{localStorage.setItem('crAdminServer',v)}catch(e){}
+  return v;
+}
+(function initServer(){
+  let saved='';try{saved=localStorage.getItem('crAdminServer')||''}catch(e){}
+  const sameOrigin=(location.protocol==='http:'||location.protocol==='https:')&&
+    location.hostname!=='circle-royale.onrender.com';
+  $('serverUrl').value=saved||(sameOrigin?location.origin:DEFAULT_SERVER);
+})();
+async function checkServer(){
+  const m=$('serverMsg');m.className='';m.textContent='Checking… (free server can take ~50s to wake)';
+  try{
+    const r=await fetch(serverBase()+'/health');const j=await r.json();
+    if(j&&j.ok&&j.adminCors){m.className='ok';m.textContent='✅ Server online + HQ-ready — '+j.accounts+' accounts, '+j.online+' online';}
+    else if(j&&j.ok){m.className='err';m.textContent='⚠️ Server online but HQ update NOT deployed yet — push latest zip to GitHub (everything except data), Commit, wait Render Live, then sign in. No new GitHub project needed.';}
+    else{m.className='err';m.textContent='Server answered but health check failed';}
+  }catch(e){m.className='err';m.textContent='⏳ Could not reach server — it may be waking up (~50s). Wait, then Check server again. If still failing, check the URL.';}
+}
+async function api(path,body){
+  try{
+    const r=await fetch(serverBase()+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:body?JSON.stringify(body):undefined});
+    let j={};try{j=await r.json()}catch(e){}
+    if(r.status===401&&j.error==='Bad admin key')j.error='❌ Wrong admin key — use the ADMIN_KEY you set in Render Environment (not your PIN).';
+    else if(r.status===401&&j.error==='Wrong role PIN')j.error='❌ Wrong PIN for that role — Owner PIN and Admin PIN are different (the ones set in Render).';
+    else if(r.status===401&&/staff/.test(j.error||''))j.error='❌ '+j.error+' — check email + CR code exactly.';
+    else if(!r.ok&&!j.error)j.error='Server error '+r.status+' — wait for Render Live and try again.';
+    return j;
+  }catch(e){return{error:'⚠️ HQ could not talk to server. Either it is waking (~50s, wait + retry) OR the HQ/CORS update is not deployed yet — push latest zip to GitHub (except data), Commit, wait Live. No new GitHub project needed.'}}
+}
+async function adminLogin(){$('msg').className='';$('msg').textContent='Signing in… (waking server can take ~50s)';
+  const r=await api('/api/admin/login',{role:$('role').value,pin:$('pin').value,adminKey:$('key').value});
   if(r.error){$('msg').className='err';$('msg').textContent=r.error;return;}
   enterHq(r);
 }
-async function staffLogin(){
-  const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({email:$('staffEmail').value.trim(),code:$('staffCode').value.trim()})}).then(x=>x.json());
+async function staffLogin(){$('msg').className='';$('msg').textContent='Signing in… (waking server can take ~50s)';
+  const r=await api('/api/admin/login',{email:$('staffEmail').value.trim(),code:$('staffCode').value.trim()});
   if(r.error){$('msg').className='err';$('msg').textContent=r.error;return;}
   enterHq(r);
 }
@@ -67,6 +103,10 @@ function enterHq(r){
   $('login').style.display='none';$('hq').style.display='block';
   refresh();clearInterval(refreshTimer);refreshTimer=setInterval(refresh,3000);
 }
+function signOut(){adminToken=null;me=null;data=null;clearInterval(refreshTimer);
+  $('hq').style.display='none';$('login').style.display='block';
+  $('pin').value='';$('key').value='';$('staffCode').value='';
+  $('msg').className='ok';$('msg').textContent='Signed out.';}
 function tab(id,btn){for(const t of ['accounts','reports','appeals','matches','staff','audit'])$(t).style.display=t===id?'block':'none';
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');}
 async function refresh(){if(document.hidden)return;data=await api('/api/admin/overview');if(data.error)return;

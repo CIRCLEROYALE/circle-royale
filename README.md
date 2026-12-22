@@ -123,3 +123,26 @@ HQ is NOT linked anywhere in the game, sign-in, or launcher. Only people
 Marke'/Admin send the direct `/admin.html` link to can reach it: staff sign
 in with email + code, Owner/Admin with PIN + admin key. Page is noindex
 (meta + X-Robots-Tag + robots.txt) and never posted publicly.
+
+## v3.0.3 — spectate/animation/controller/horses + standalone Admin HQ
+
+- Spectate can only target player entities (teammates/bots/real
+  players) — never horses or practice targets. Animation, bot
+  simulation, culling and nameplates now follow the spectate target,
+  not your dead body, so spectated riders animate instead of freezing.
+- Controller (PS/Xbox) + PC audit: menus/matchmaking/loading, match,
+  Horse Race (ping button = back on track), Burger LTM, spectate
+  (L1/R1 or D-pad switch, sticks orbit, Square/X report,
+  Triangle/Y play again, Circle/B lobby).
+- Horses rebuilt: tapered body/neck/head, eyes/nostrils/ears, blaze +
+  socks, flowing mane/tail, two-segment legs with knees/fetlocks/
+  hooves, saddle/pommel/cantle/stirrups/girth/saddlebags, bridle +
+  reins; walk/trot/gallop gaits, idle graze/ear flicks; hoofbeats,
+  neigh on mount, snorts, hurt whinny (all spatial).
+- **Admin HQ as a standalone HTML file:** `admin-hq-standalone.html`
+  (also delivered separately as `circle-royale-admin-hq.html`).
+  Open it from Downloads/Desktop — no GitHub needed for the HQ file.
+  Enter the server URL (default https://circle-royale.onrender.com),
+  then Owner/Admin PIN + admin key, or staff email + code. The server
+  `/admin.html` copy still works too. Push the updated `server.js`
+  once (CORS for the standalone file) with the usual GitHub upload.

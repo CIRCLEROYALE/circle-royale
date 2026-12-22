@@ -524,7 +524,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <button class="btn" id="playBtn">PLAY!</button>
     </div>
   </div>
-  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.2 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
+  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.5 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
   <div class="panel" id="modePanel"><div class="card">
     <h2>SELECT MODE</h2>
     <div class="modeGrid">
@@ -5597,7 +5597,9 @@ function audioCut(dist,far){ /* 1 = bright/clear, ~.12 = deep muffled pop */
 }
 function listenerEnt(){
  if(typeof G==="undefined"||!G.match)return null;
- return (G.match.spectating&&G.match.specTarget)?G.match.specTarget:G.match.player;
+ var st=G.match.specTarget;
+ return (G.match.spectating&&st&&st.char&&st.pos&&!st.isTarget)?
+  st:G.match.player;
 }
 function spatialMix(x,y,z,far,ref,occlude){
  var L=listenerEnt();if(!L||!L.pos)return null;
@@ -11490,34 +11492,157 @@ function* buildLootGen(){
 }
 function buildLoot(){var it=buildLootGen();while(!it.next().done){}}
 /* ---------- wild horses at Harvest Hollow ---------- */
+/* v3.0.3 horses: tapered body/neck/head, two-segment legs with knees,
+   fetlocks + hooves, flowing mane/tail segments, blaze/socks markings,
+   saddle with pommel/cantle/stirrups/girth, bridle + reins. Parts are
+   stored on group.userData.parts so every spawn path animates them. */
 function makeHorse(color){
  var g=new THREE.Group();
- var bodyM=mat(color,.85),darkM=mat(0x2b2118,.9);
- box(g,.85,.95,2.1,bodyM,0,1.55,0);
+ var coat=mat(color,.62),darkM=mat(0x241a12,.92),
+     maneM=mat(color===0xd8c9a3||color===0xd8cfc0?0x8a6a42:0x1f150e,.95),
+     leather=mat(0x5a3a22,.78),leather2=mat(0x7a4e2e,.72),
+     metal=mat(0xb8bec8,.35),whiteM=mat(0xf4ead8,.9),
+     eyeM=mat(0x120d0a,.25),hoofM=mat(0x2e2a28,.55);
+ function ball(parent,r,m,x,y,z,sx,sy,sz){
+  var b=sph(parent,r,m,x,y,z);b.scale.set(sx||1,sy||1,sz||1);return b}
+ function limb(parent,rt,rb,len,m,x,y,z){
+  var c=cyl(parent,rt,rb,len,m,x,y,z,10);return c}
+ /* ---- body: barrel + chest + rump + withers, no plain box ---- */
+ var body=new THREE.Group();g.add(body);
+ ball(body,.62,coat,0,1.58,-.08,.78,.86,1.72);      /* barrel */
+ ball(body,.55,coat,0,1.62,.72,.82,.92,1.0);        /* chest */
+ ball(body,.57,coat,0,1.66,-.82,.86,.95,1.02);      /* rump */
+ ball(body,.4,coat,0,1.98,.48,.72,.62,1.05);        /* withers */
+ ball(body,.34,coat,-.34,1.42,-.86,.62,1.05,.95);   /* hindquarter L */
+ ball(body,.34,coat,.34,1.42,-.86,.62,1.05,.95);    /* hindquarter R */
+ ball(body,.3,coat,-.32,1.44,.78,.6,1.0,.9);        /* shoulder L */
+ ball(body,.3,coat,.32,1.44,.78,.6,1.0,.9);         /* shoulder R */
  if(eventActive()){
-  box(g,.95,.22,1.15,mat(0xc23b3b,.9),0,2.02,-.15,0,false); /* festive blanket */
-  box(g,.97,.1,1.17,mat(0xf4ead8,.95),0,1.92,-.15,0,false);
-  [-.45,.45].forEach(function(o){
-   sph(g,.09,mat(0xffd54a,.35,0x997700),o,1.85,.75).castShadow=false;
-   sph(g,.09,mat(0xffd54a,.35,0x997700),o,1.85,-.95).castShadow=false;
+  box(g,.98,.2,1.2,mat(0xc23b3b,.9),0,2.0,-.18,0,false);
+  box(g,1.0,.09,1.22,whiteM,0,1.9,-.18,0,false);
+  [-.48,.48].forEach(function(o){
+   sph(g,.09,mat(0xffd54a,.35,0x997700),o,1.82,.72).castShadow=false;
+   sph(g,.09,mat(0xffd54a,.35,0x997700),o,1.82,-1.0).castShadow=false;
   });
  }
- box(g,.92,.16,1.0,mat(0x5a3a22,.9),0,2.06,-.1); /* saddle */
- box(g,.7,.1,.7,mat(0x8a5a36,.9),0,2.16,-.1);
- var neck=box(g,.5,1.15,.62,bodyM,0,2.25,1.05);neck.rotation.x=-.55;
- box(g,.42,.5,1.05,bodyM,0,2.85,1.55);
- box(g,.16,.34,.16,darkM,-.16,3.22,1.25);box(g,.16,.34,.16,darkM,.16,3.22,1.25);
- box(g,.2,1.05,.5,darkM,0,2.45,.72); /* mane */
- var tail=box(g,.18,1.25,.3,darkM,0,1.75,-1.2);tail.rotation.x=.4;
- var legs=[];
- [[-.3,.78],[.3,.78],[-.3,-.78],[.3,-.78]].forEach(function(o){
-  var hip=new THREE.Group();hip.position.set(o[0],1.25,o[1]);g.add(hip);
-  box(hip,.24,1.25,.28,bodyM,0,-.6,0);
-  box(hip,.26,.16,.34,darkM,0,-1.2,.04);
-  legs.push(hip);
+ /* ---- saddle: blanket, seat, pommel, cantle, girth, stirrups ---- */
+ box(g,1.02,.1,1.12,mat(0x31517a,.92),0,2.03,-.12,0,false);
+ box(g,1.04,.05,1.14,whiteM,0,1.97,-.12,0,false);
+ var seat=ball(g,.42,leather,0,2.13,-.12,1.02,.42,1.28);
+ ball(g,.2,leather2,0,2.24,.34,.9,.75,.8);          /* pommel */
+ var cantle=ball(g,.24,leather2,0,2.28,-.58,1.05,.95,.55);
+ cantle.rotation.x=-.35;
+ sph(g,.07,leather2,0,2.38,.38);                    /* pommel knob */
+ [-.5,.5].forEach(function(o){
+  box(g,.07,.78,.3,leather,o,1.68,.28,0,false);     /* girth sides */
+  box(g,.06,.62,.12,leather,o*1.04,1.72,-.18,0,false);/* stirrup strap */
+  var iron=new THREE.Mesh(new THREE.TorusGeometry(.13,.028,8,18),metal);
+  iron.position.set(o*1.08,1.36,-.18);iron.rotation.y=Math.PI/2;
+  iron.castShadow=true;g.add(iron);
+ });
+ box(g,.9,.08,.3,leather,0,1.3,.28,0,false);        /* girth under belly */
+ /* saddlebags */
+ [-.56,.56].forEach(function(o){
+  var bag=box(g,.2,.42,.52,leather2,o,1.86,-.72,0,false);
+  box(g,.22,.1,.54,leather,o,2.08,-.72,0,false);
+ });
+ /* ---- neck + head group (animated bob/graze) ---- */
+ var neck=new THREE.Group();neck.position.set(0,1.92,.82);g.add(neck);
+ var neckMesh=limb(neck,.3,.46,1.25,coat,0,.42,.22);
+ neckMesh.rotation.x=.62;neckMesh.scale.z=.82;
+ ball(neck,.4,coat,0,.06,.02,.78,.9,1.0);
+ var head=new THREE.Group();head.position.set(0,.92,.62);neck.add(head);
+ ball(head,.3,coat,0,.08,-.02,.78,.95,1.25);        /* skull */
+ var muzzle=limb(head,.15,.24,.72,coat,0,-.1,.48);
+ muzzle.rotation.x=Math.PI/2-.18;muzzle.scale.x=.82;
+ ball(head,.17,mat(0x3a2a20,.8),0,-.2,.78,.9,.72,.8);/* nose */
+ [-.09,.09].forEach(function(o){
+  sph(head,.045,eyeM,o,-.18,.88).castShadow=false;  /* nostrils */
+  var eye=sph(head,.062,eyeM,o*2.55,.22,.18);       /* eyes */
+  eye.castShadow=false;
+  sph(head,.02,whiteM,o*2.55+.02,.26,.23).castShadow=false;
+ });
+ /* blaze marking down the face */
+ var blaze=box(head,.13,.62,.05,whiteM,0,.02,.42,0,false);
+ blaze.rotation.x=.32;
+ /* ears (flick in animation) */
+ var ears=[];
+ [-.17,.17].forEach(function(o){
+  var ear=new THREE.Group();ear.position.set(o,.38,-.12);head.add(ear);
+  var em=new THREE.Mesh(new THREE.ConeGeometry(.1,.42,8),coat);
+  em.position.y=.18;em.castShadow=true;ear.add(em);
+  var inner=new THREE.Mesh(new THREE.ConeGeometry(.055,.3,8),
+   mat(0xc98a7a,.9));
+  inner.position.set(0,.15,.035);ear.add(inner);
+  ear.rotation.z=o<0?.22:-.22;ears.push(ear);
+ });
+ /* forelock tuft */
+ for(var fi=0;fi<4;fi++){
+  var fl=ball(head,.11,maneM,(fi-1.5)*.07,.42,.02,.7,1.25,.9);
+  fl.rotation.x=.5;
+ }
+ /* ---- bridle: noseband, browband, cheek straps, bit rings, reins ---- */
+ var noseband=new THREE.Mesh(new THREE.TorusGeometry(.2,.032,8,20),leather);
+ noseband.position.set(0,-.12,.62);noseband.rotation.x=.18;
+ noseband.scale.set(.85,1,1);head.add(noseband);
+ box(head,.52,.07,.06,leather,0,.3,.12,0,false);    /* browband */
+ [-.24,.24].forEach(function(o){
+  var cheek=box(head,.05,.62,.07,leather,o,.02,.3,0,false);
+  cheek.rotation.x=.25;
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(.075,.02,8,16),metal);
+  ring.position.set(o,-.22,.58);ring.rotation.y=Math.PI/2;head.add(ring);
+ });
+ /* reins: bit -> back toward saddle (two sagging segments each side) */
+ var reins=[];
+ [-.24,.24].forEach(function(o){
+  var r1=limb(g,.022,.022,1.15,leather,o,2.62,1.72);
+  r1.rotation.x=1.12;r1.rotation.z=o*.12;reins.push(r1);
+  var r2=limb(g,.022,.022,1.3,leather,o*.8,2.34,.62);
+  r2.rotation.x=1.38;r2.rotation.z=o*.1;reins.push(r2);
+ });
+ /* ---- mane: flowing segments down the crest ---- */
+ var mane=[];
+ for(var mi=0;mi<9;mi++){
+  var mt=mi/8;
+  var seg=ball(neck,.2,maneM,.16,.86-mt*.95,.34-mt*.42,
+   .42,1.35-mt*.35,.78);
+  seg.rotation.x=.55;seg.rotation.z=.18;
+  mane.push(seg);
+ }
+ /* ---- tail: 3 flowing segments ---- */
+ var tail=new THREE.Group();tail.position.set(0,1.92,-1.32);g.add(tail);
+ var tailSegs=[],tailParent=tail;
+ for(var ti=0;ti<3;ti++){
+  var tg=new THREE.Group();
+  tg.position.set(0,ti===0?0:-.52,ti===0?0:-.1);
+  tailParent.add(tg);
+  var tm=ball(tg,.17-ti*.03,maneM,0,-.3,-.05,.72,1.9,.72);
+  tm.rotation.x=.18;
+  tailSegs.push(tg);tailParent=tg;
+ }
+ tail.rotation.x=.32;
+ /* ---- legs: upper + knee + cannon + fetlock + hoof, socks ---- */
+ var legs=[],knees=[];
+ [[-.3,.78,1],[.3,.78,1],[-.3,-.82,0],[.3,-.82,0]].forEach(function(o,idx){
+  var hip=new THREE.Group();hip.position.set(o[0],1.34,o[1]);g.add(hip);
+  var upper=limb(hip,o[2]?.17:.21,.11,.78,coat,0,-.36,0);
+  upper.scale.z=1.25;
+  if(!o[2])ball(hip,.24,coat,0,-.22,-.08,.72,1.25,1.0); /* hind thigh */
+  var knee=new THREE.Group();knee.position.set(0,-.74,0);hip.add(knee);
+  sph(knee,.105,coat,0,0,0);
+  var sock=(idx===0||idx===3); /* two white socks */
+  limb(knee,.085,.065,.52,sock?whiteM:coat,0,-.26,0);
+  sph(knee,.075,sock?whiteM:coat,0,-.52,-.02);      /* fetlock */
+  var hoof=cyl(knee,.1,.115,.14,hoofM,0,-.6,.025,10);
+  hoof.scale.z=1.3;
+  legs.push(hip);knees.push(knee);
  });
  g.traverse(function(m){if(m.isMesh)m.castShadow=true});
- return{group:g,legs:legs};
+ var parts={body:body,neck:neck,head:head,ears:ears,mane:mane,
+  tail:tail,tailSegs:tailSegs,legs:legs,knees:knees,reins:reins,
+  seat:seat};
+ g.userData.parts=parts;
+ return{group:g,legs:legs,parts:parts};
 }
 function buildHorses(){
  var spots=[
@@ -11541,6 +11666,28 @@ function buildHorses(){
    hp:140,maxHp:140,stamina:100,exhausted:false,rider:null,ctrl:null,
    velY:0,airY:0,onGround:true,dead:false,blockedT:0});
  });
+}
+/* procedural horse voice: neigh / snort / hoofbeats, spatial */
+var _horseSndT=0;
+function horseSound(kind,h){
+ if(typeof tone!=="function"||typeof spatialMix!=="function")return;
+ var mix=spatialMix(h.x,2.4,h.z,85,16,true);
+ if(!mix)return;
+ var v=Math.min(.5,mix.gain*.55),pan=mix.pan;
+ if(kind==="neigh"){
+  tone(740,.5,"sawtooth",v*.5,-260,pan);
+  tone(1120,.42,"triangle",v*.42,-420,pan,.04);
+  tone(560,.55,"sawtooth",v*.34,-180,pan,.1);
+ }else if(kind==="snort"){
+  noiseBurst(.22,v*1.1,900,pan);
+  noiseBurst(.16,v*.8,700,pan);
+ }else if(kind==="hoof"){
+  noiseBurst(.07,v*1.25,520,pan);
+  tone(72,.09,"sine",v*.9,-24,pan);
+ }else if(kind==="hurt"){
+  tone(880,.34,"sawtooth",v*.5,-340,pan);
+  tone(1320,.26,"triangle",v*.36,-520,pan,.03);
+ }
 }
 function updateHorses(dt){
  if(!world||!world.horses.length)return;
@@ -11629,9 +11776,22 @@ function updateHorses(dt){
     var tmp={x:h.x,z:h.z};
     collide(tmp,.85,curGy);
     h.x=tmp.x;h.z=tmp.z;
-    var bp={pos:{x:h.x,z:h.z}};clampToBarrier(bp,dt);
+    var bp={pos:{x:h.x,z:h.z},
+     isPlayer:!!(rider&&rider.isPlayer)};
+    clampToBarrier(bp,dt);
     h.x=bp.pos.x;h.z=bp.pos.z;
-    h.phase+=dt*(2+h.speed*1.15);
+    if(bp._raceBarrierHit){
+     /* bounce off the Race Isle barrier: reflect heading
+        inward, shed speed — player and bot horses alike */
+     var bnx=(h.x-RACE_C.x),bnz=(h.z-RACE_C.z);
+     var bd=Math.sqrt(bnx*bnx+bnz*bnz)||1;bnx/=bd;bnz/=bd;
+     var hx=Math.sin(h.yaw),hz=Math.cos(h.yaw);
+     var out=hx*bnx+hz*bnz;
+     if(out>0){hx-=1.6*out*bnx;hz-=1.6*out*bnz;
+      h.yaw=Math.atan2(hx,hz)}
+     h.speed*=.4;h.tx=h.x-bnx*30;h.tz=h.z-bnz*30;
+    }
+    h.phase+=dt*(1.5+h.speed*.92);
    }
   }
   /* jump physics */
@@ -11643,15 +11803,91 @@ function updateHorses(dt){
    }
   }
   var groundY=groundH(h.x,h.z);
-  h.g.position.set(h.x,
-   groundY+(h.airY||0)+Math.abs(Math.sin(h.phase))*.12*(h.speed>5?1:.3),h.z);
-  h.g.rotation.set(h.onGround?0:clamp(-h.velY*.02,-.3,.35),h.yaw,0);
-  var sw=Math.sin(h.phase)*clamp(h.speed/9,.12,.85);
-  if(!h.onGround){h.legs[0].rotation.x=-.7;h.legs[1].rotation.x=-.55;
-   h.legs[2].rotation.x=.65;h.legs[3].rotation.x=.8}
-  else{
-   h.legs[0].rotation.x=sw;h.legs[3].rotation.x=sw;
-   h.legs[1].rotation.x=-sw;h.legs[2].rotation.x=-sw;
+  /* v3.0.3 gait animation: walk 4-beat, trot diagonal, gallop pairs
+     + suspension; knees fold on swing, neck/head counter-bob, mane
+     and tail flow, ears flick, idle graze/head-turn. */
+  var hp=h.g.userData&&h.g.userData.parts;
+  var spd=h.speed,gallop=spd>12,trot=spd>5.5&&!gallop;
+  var amp=clamp(spd/10,0,1);
+  var bobY=gallop?Math.abs(Math.sin(h.phase))*.17:
+   trot?Math.abs(Math.sin(h.phase*1.0))*.07:
+   spd>.4?Math.abs(Math.sin(h.phase))*.035:
+   Math.sin((G.time||0)*1.6+(h.phase||0))*.012;
+  h.g.position.set(h.x,groundY+(h.airY||0)+bobY,h.z);
+  var pitch=h.onGround?(gallop?Math.sin(h.phase)*.075:
+   trot?Math.sin(h.phase)*.025:0):
+   clamp(-h.velY*.022,-.32,.38);
+  var roll=gallop?Math.sin(h.phase)*.03:spd>.4?Math.sin(h.phase)*.012:0;
+  h.g.rotation.set(pitch,h.yaw,roll);
+  var offsets=gallop?[0,.16,.52,.68]:trot?[0,.5,.5,0]:[0,.5,.25,.75];
+  var swingAmp=gallop?.92:trot?.68:.5;
+  for(var li=0;li<4;li++){
+   var ph=h.phase+offsets[li]*Math.PI*2;
+   var leg=h.legs[li];if(!leg)continue;
+   if(!h.onGround){
+    leg.rotation.x=li<2?-.78+(li?.18:0):.72+(li===3?.16:0);
+   }else if(spd<.35){
+    leg.rotation.x=Math.sin((G.time||0)*.8+li*1.7)*.025;
+   }else{
+    leg.rotation.x=Math.sin(ph)*swingAmp*amp;
+   }
+   var knee=hp&&hp.knees?hp.knees[li]:null;
+   if(knee){
+    var fold=!h.onGround?(li<2?.95:.55):
+     spd<.35?.03:Math.max(0,Math.cos(ph))*(gallop?1.05:trot?.8:.55)*amp;
+    knee.rotation.x=li<2?fold:-fold*.82; /* hind hock folds back */
+   }
+  }
+  if(hp){
+   var tNow=G.time||0;
+   var idle=spd<.35&&!rider;
+   var graze=idle&&Math.sin(tNow*.23+(h.homeX||0)*.01)>.72;
+   var neckBob=gallop?Math.sin(h.phase+.7)*.16:
+    trot?Math.sin(h.phase)*.07:spd>.4?Math.sin(h.phase)*.04:0;
+   hp.neck.rotation.x=graze?.95:neckBob+
+    (idle?Math.sin(tNow*.5+(h.phase||0))*.05:0);
+   hp.neck.rotation.y=idle&&!graze?
+    Math.sin(tNow*.34+(h.homeZ||0)*.01)*.34:0;
+   hp.head.rotation.x=graze?.55:
+    gallop?Math.sin(h.phase+1.1)*.1:
+    idle?Math.sin(tNow*.9+(h.phase||0))*.06:0;
+   hp.ears.forEach(function(ear,ei){
+    var flick=Math.sin(tNow*2.7+ei*2.4+(h.homeX||0))>.93?.5:0;
+    ear.rotation.x=(gallop?.34:0)+flick;
+    ear.rotation.z=(ei?-.22:.22)+(gallop?(ei?-.14:.14):0);
+   });
+   hp.mane.forEach(function(seg,mi){
+    seg.rotation.z=.18+Math.sin(h.phase*1.15-mi*.55)*
+     (gallop?.34:trot?.2:spd>.4?.1:.035);
+    seg.rotation.x=.55+(gallop?Math.sin(h.phase-mi*.5)*.16:0);
+   });
+   hp.tail.rotation.z=Math.sin(h.phase*.9)*
+    (gallop?.16:spd>.4?.22:.3)+
+    (idle?Math.sin(tNow*1.8+(h.phase||0))*.24:0);
+   hp.tail.rotation.x=.32+(gallop?.34:spd>5?.14:0)+
+    Math.sin(h.phase)*.05*amp;
+   hp.tailSegs.forEach(function(seg,si){
+    seg.rotation.z=Math.sin(h.phase*.9-si*.8)*
+     (gallop?.2:.26);
+    seg.rotation.x=Math.sin(h.phase*.7-si*.6)*.08*amp;
+   });
+   hp.reins.forEach(function(rn,ri){
+    rn.rotation.z=(ri<2?-.029:.029)+
+     Math.sin(h.phase+ri)*.018*amp;
+   });
+   /* idle snort near the listener, rare */
+   if(idle&&Math.random()<dt*.012&&
+      typeof horseSound==="function")horseSound("snort",h);
+  }
+  /* hoofbeats on phase beats (nearest/rider horse handled by mix) */
+  if(h.onGround&&spd>2.2&&typeof horseSound==="function"){
+   var beat=Math.floor(h.phase/Math.PI);
+   if(h._hoofBeat!==beat){
+    h._hoofBeat=beat;
+    var lp2=G.match?listenerEnt():null;
+    if(lp2&&dist2(h.x,h.z,lp2.pos.x,lp2.pos.z)<55*55)
+     horseSound("hoof",h);
+   }
   }
   /* rider sits in the saddle and travels with the horse */
   if(rider){
@@ -11672,7 +11908,7 @@ function updateHorses(dt){
   var dist=Math.sqrt(best);
   if(dist<70&&bs>1.2&&!muted){
    if(!gallopAudio)gallopAudio=loopAudio("gallop");
-   gallopAudio.volume=Math.pow(1-dist/70,1.7)*.72*G.volume*clamp(bs/10,.25,1);
+   gallopAudio.volume=Math.pow(1-dist/70,1.7)*.42*G.volume*clamp(bs/10,.25,1);
    gallopAudio.playbackRate=clamp(.8+bs/22,.8,1.35);
    if(gallopAudio.paused){var pr=gallopAudio.play();if(pr&&pr.catch)pr.catch(function(){})}
   }else if(gallopAudio&&!gallopAudio.paused){gallopAudio.volume=0;gallopAudio.pause()}
@@ -12324,7 +12560,8 @@ function standingTeammateOf(e){
  return teammatesOf(e).find(function(o){return !o.knocked})||null}
 function playerTeammates(){
  if(!G.match)return[];
- return G.match.all.filter(function(o){return o.isTeammate&&o.alive})}
+ return G.match.all.filter(function(o){return o.isTeammate&&o.alive&&
+  !o.isTarget&&o.char&&o.char.group})}
 function damage(target,amt,attacker,weaponName,head){
  if(!target.alive||G.state!=="play"&&G.state!=="drop")return;
  if(G.matchKind==="ltm"&&G.ltm==="horserace")return; /* race: no fighting */
@@ -17819,6 +18056,20 @@ function updateBus(dt){
    is LOCKED to your teammate while they are alive — even knocked — and
    only unlocks to other players once the teammate is eliminated, starting
    on whoever eliminated them. Solo: starts on your killer, A/D cycles. */
+/* v3.0.3 spectate guard: ONLY real player entities (you/teammates/bots/
+   real players) can ever be spectated. Horses are world objects (h.g,
+   no char/slots/hp) and practice targets are dummies — neither may
+   become the camera target, killer, or switch target. */
+function isSpecPlayer(e){
+ return !!(e&&e.alive&&!e.isPlayer&&!e.isTarget&&e.char&&e.char.group&&
+  e.pos&&typeof e.hp==="number"&&Array.isArray(e.slots)&&
+  G.match&&G.match.all.indexOf(e)>=0);
+}
+function specFocusEnt(){
+ var m=G.match;
+ if(m&&m.spectating&&isSpecPlayer(m.specTarget))return m.specTarget;
+ return m?m.player:null;
+}
 function specLocked(){
  var m=G.match;
  return !!(m&&playerTeammates().length);
@@ -17828,7 +18079,7 @@ function specTeammate(){
  return mates.find(function(o){return !o.knocked})||mates[0]||null;
 }
 function specTargets(){
- return G.match.all.filter(function(e){return e.alive&&!e.isPlayer});
+ return G.match.all.filter(isSpecPlayer);
 }
 function specWeaponName(e){
  var it=e.slots&&e.slots[e.sel];
@@ -17935,7 +18186,7 @@ function startSpectate(){
  var m=G.match;if(!m||m.over||m.player.alive||!matchContinues())return false;
  var target=null;
  if(specLocked())target=specTeammate();
- else if(m.killer&&m.killer.alive&&!m.killer.isPlayer)target=m.killer;
+ else if(isSpecPlayer(m.killer))target=m.killer;
  else target=specTargets()[0]||null;
  if(!target)return false;
  m.spectating=true;m.specTarget=target;
@@ -17959,7 +18210,9 @@ function specSwitch(dir){
   updateSpectateBar();SFX.click();
   return true;
  }
- var list=specTargets();if(list.length<2)return false;
+ var list=specTargets();if(!list.length)return false;
+ if(list.indexOf(m.specTarget)<0){m.specTarget=list[0];updateSpectateBar();return true}
+ if(list.length<2)return false;
  var i=list.indexOf(m.specTarget);
  m.specTarget=list[(i+dir+list.length)%list.length];
  updateSpectateBar();SFX.click();
@@ -17969,9 +18222,9 @@ var specBarT=0;
 function updateSpectate(dt){
  var m=G.match;if(!m||!m.spectating)return;
  if(specLocked()){
-  if(!m.specTarget||!m.specTarget.alive||!m.specTarget.isTeammate)
+  if(!isSpecPlayer(m.specTarget)||!m.specTarget.isTeammate)
    m.specTarget=specTeammate();
- }else if(!m.specTarget||!m.specTarget.alive){
+ }else if(!isSpecPlayer(m.specTarget)){
   var dead=m.specTarget;
   if(dead&&dead.isTeammate){
    m.placement=teamsAlive()+1;
@@ -17980,7 +18233,7 @@ function updateSpectate(dt){
   }else if(dead){
    banner(dead.name.toUpperCase()+" ELIMINATED","Switching to their killer",2600);
   }
-  var next=(dead&&dead.killedBy&&dead.killedBy.alive&&!dead.killedBy.isPlayer)
+  var next=(dead&&isSpecPlayer(dead.killedBy))
    ?dead.killedBy:(specTargets()[0]||null);
   m.specTarget=next;
   updateSpectateBar();
@@ -18040,7 +18293,7 @@ function updateSpectateBar(){
  var locked=specLocked();
  if(note)note.textContent=locked
   ?"You can only spectate your teammates — switching unlocks if your team is eliminated"
-  :"A/D or ◀ ▶ switch player • drag mouse to orbit • match keeps running";
+  :"A/D or ◀ ▶ / L1 R1 switch player • drag mouse / sticks orbit • □/X report • △/Y play again • ○/B lobby";
  ["specPrev","specNext"].forEach(function(id){
   var b=$(id);if(b){b.disabled=locked&&playerTeammates().length<2;b.style.opacity=locked?.4:1;
    b.style.cursor=locked?"not-allowed":"pointer"}});
@@ -18129,7 +18382,7 @@ function wireUI(){
  var chalBtn=el('<button class="btn blue small">CHALLENGES</button>');
  menuBtns.appendChild(newsBtn);menuBtns.appendChild(chalBtn);
  var lobby=$("lobby");
- var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
+ var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard"><h3>🧱 v3.0.5 — RACE ISLE EDGE BLOCKED</h3><ul><li>Horse Race island now has an invisible out-of-bounds barrier: wander too far during explore or the race and you get a TURN BACK warning and bounce back inside — on foot, on your horse, bots too. No swimming off Race Isle.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.4 — REAL RACECOURSE</h3><ul><li>Horse Race map remade like a real track: dirt oval, inner grass, white rails, 12-stall starting gate, grandstand, finish post, furlong markers, infield pond, stables + paddock.</li></ul></div><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
   '<p><b>Appeals, bot-fill queues, and Teammate\'s own lobby song.</b></p><ul>'+'<li>⚖ <b>Ban appeal in game</b> — banned screen has a real appeal box: write it, status shows <b>PENDING</b>, and Moderation reviews it. Approved = unbanned + a free gift (exclusive <b>Second Chance Wings</b> back bling + 500 XP on a gift claim screen). Denied = stays banned with Moderation\'s message, and you can appeal again</li>'+'<li>⏱ <b>Public matchmaking bot-fill</b> — queue timer counts up while real players join. If the match isn\'t full of real players after <b>30 seconds</b>, you\'ll see <b>“Filling match with bots...”</b> and bots fill the rest to 100, then loading</li>'+'<li>🎵 <b>Teammate\'s own lobby track</b> — the old sampled music is gone. <b>“Cinderhaven Winter”</b> is Teammate\'s original song, composed inside the game: cozy winter pads, piano, snow-bells. One track from loading screen to lobby, no samples</li>'+'<li>— v2.6.2 below —</li></ul><p><b>Crash fixed + new main menu.</b> Your save can never brick the game again, and opening the game feels like a real game now.</p><ul>'+'<li>🛠 <b>Startup crash fixed</b> — old saves from any version now repair themselves on load instead of stopping the game from starting. Account, progress, friends, voice and settings all carry over</li>'+'<li>▶ <b>New main menu</b> — loading screen, internet check, then a big <b>PLAY</b> button. After PLAY you get <b>GO TO LOBBY</b> and <b>SEE WHAT\'S NEW</b> (these patch notes). No more spawning straight into the lobby. Mouse, Enter key and controller all work</li>'+'<li>🔇 <b>Chest sound fixed for real</b> — the Crown Crate hum no longer stutters, loops or clicks: it fades in smoothly only when you are close, stops clean when the crate opens or you walk away, and bot chest opens far away stay silent. Challenge/matchmaking jingles no longer reuse the chest sound either</li>'+'<li>— v2.6.1 below —</li></ul><p><b>Teammate talks now.</b> Voice chat + friends from v2.6, plus Teammate\'s real voice.</p><ul>'+
    '<li>🔊 <b>Teammate has voice chat too</b> — Teammate actually talks to you: invite accepted in the lobby, drop, loot sharing, enemy spotted, knocked / revive, circle rotate, win and lose. <b>Only when your voice chat is on</b> — mic enabled and unmuted. Mic off or muted = Teammate stays quiet (subtitles only, if subtitles are on). He never talks over your push-to-talk, waits his turn between callouts, and stops the second you mute, leave the lobby, or the match ends. Use <b>TEST TEAMMATE VOICE</b> in 🎙 VOICE CHAT to hear him; his volume follows the Voice volume setting</li>'+
    '<li>— v2.6 below —</li></ul><p><b>Voice chat + friends are here.</b> Still no shop, no payments, nothing to buy — everything is earned by playing.</p><ul>'+
@@ -19210,10 +19463,12 @@ function update(dt){
   if(!m.landTime&&p.state==="ground")m.landTime=t;
   updatePlayer(dt);
   window.__frame=(window.__frame||0)+1;
+  var focusEnt=(m.spectating&&typeof isSpecPlayer==="function"&&
+   isSpecPlayer(m.specTarget))?m.specTarget:p;
   m.all.forEach(function(e){
    if(e.isPlayer)return;
-   if(!e.isTeammate&&e.state==="ground"){
-    var dd2=dist2(e.pos.x,e.pos.z,p.pos.x,p.pos.z);
+   if(!e.isTeammate&&e.state==="ground"&&e!==focusEnt){
+    var dd2=dist2(e.pos.x,e.pos.z,focusEnt.pos.x,focusEnt.pos.z);
     if(dd2>240*240){if((window.__frame+(e.thinkSeed||0))%6===0)updateBot(e,dt*6);return}
     if(dd2>130*130){if((window.__frame+(e.thinkSeed||0))%3===0)updateBot(e,dt*3);return}
     if(dd2>85*85){if((window.__frame+(e.thinkSeed||0))%2===0)updateBot(e,dt*2);return}
@@ -19261,7 +19516,9 @@ function update(dt){
  if(muzzleLight&&muzzleLight.intensity>0)muzzleLight.intensity=Math.max(0,muzzleLight.intensity-dt*5200);
  /* water shader time handled in updateDayNight */
  window.__cullT=(window.__cullT||0)-dt;
- if(window.__cullT<=0){window.__cullT=.5;cullWorld(p.pos)}
+ if(window.__cullT<=0){window.__cullT=.5;
+  cullWorld((m.spectating&&typeof isSpecPlayer==="function"&&
+   isSpecPlayer(m.specTarget))?m.specTarget.pos:p.pos)}
  world.loot.forEach(function(L){
   if(!L.group.visible)return;
   if(!L.taken)L.group.position.y=L.y+.42+Math.sin(t*2.4+L.bob)*.07;
@@ -19276,10 +19533,14 @@ function update(dt){
  if(world.foam)world.foam.forEach(function(f,i){f.material.opacity=.32+Math.sin(t*1.6+i*2)*.14});
  if(world.snowSparkle)world.snowSparkle.material.opacity=.6+Math.sin(t*3.1)*.3;
  /* character animation */
+ var animFocus=(m.spectating&&typeof isSpecPlayer==="function"&&
+  isSpecPlayer(m.specTarget))?m.specTarget:p;
  m.all.forEach(function(e){
-  if(!e.alive||e.state==="bus")return;
-  var charDist2=dist2(e.pos.x,e.pos.z,p.pos.x,p.pos.z);
-  var farAnim=!e.isPlayer&&!e.isTeammate&&charDist2>145*145;
+  if(!e.alive||e.state==="bus"||!e.char||!e.char.group)return;
+  if(!isFinite(e.char.phase))e.char.phase=0; /* NaN phase froze limbs */
+  var charDist2=dist2(e.pos.x,e.pos.z,animFocus.pos.x,animFocus.pos.z);
+  var farAnim=!e.isPlayer&&!e.isTeammate&&e!==animFocus&&
+   charDist2>145*145;
   e.char.group.visible=!farAnim||G.state==="spawn";
   if(!e.isPlayer)setCharLOD(e.char,Math.sqrt(charDist2));
   if(farAnim)return; /* anim LOD incl. Staging Isle */
@@ -19313,7 +19574,8 @@ function update(dt){
   var _fx=Math.sin(e.yaw),_fz=Math.cos(e.yaw);
   var _mf=e.speedNow>.6?((e.moveDirX||0)*_fx+(e.moveDirZ||0)*_fz):1;
   var _ms=e.speedNow>.6?((e.moveDirX||0)*_fz-(e.moveDirZ||0)*_fx):0;
-  animateChar(e.char,e.speedNow,t+(e.isTeammate?2:0),aiming,e.knocked,{
+  try{animateChar(e.char,
+   isFinite(e.speedNow)?e.speedNow:0,t+(e.isTeammate?2:0),aiming,e.knocked,{
    dt:dt,sprint:e.speedNow>8.4,moveF:_mf,moveS:_ms,landT:e.landT||0,
    airborne:e.state==="fall"&&!e.skywingOpen,
    skywing:e.state==="fall"&&e.skywingOpen,
@@ -19325,10 +19587,11 @@ function update(dt){
    crouch:e.isPlayer?(input.crouchAmt||0):(e.crouchAmt||0),
    knockT:e.knocked?(e.knockT=(e.knockT||0)+dt):0,
    riding:e.riding?e.riding.speed:0,
-   swing:e.swingT>0?e.swingT:null});
+   swing:e.swingT>0?e.swingT:null})}catch(animErr){
+   if(window.console)console.warn("[anim] recovered",e.name,animErr&&animErr.message)}
   /* nameplate + health bar when close enough to read */
   if(e.plate){
-   var pd=dist2(e.pos.x,e.pos.z,p.pos.x,p.pos.z);
+   var pd=dist2(e.pos.x,e.pos.z,animFocus.pos.x,animFocus.pos.z);
    /* v2.4: Teammate's nametag is ALWAYS on in duos (spawn, bus, drop,
       practice) — through walls, distance-scaled so it stays readable,
       with live distance + knocked state in the text. */
@@ -19440,7 +19703,8 @@ function updateCamera(dt){
    camera.updateProjectionMatrix()}
   return;
  }
- var focus=(m.spectating&&m.specTarget)?m.specTarget:p;
+ var focus=(m.spectating&&typeof isSpecPlayer==="function"&&
+  isSpecPlayer(m.specTarget))?m.specTarget:p;
  var indoor=focus.state==="ground"&&indoorAt(focus.pos);
  var head=new THREE.Vector3(focus.pos.x,focus.pos.y+
   (focus.isPlayer?1.85-(input.crouchAmt||0)*.55:1.85),focus.pos.z);
@@ -20851,13 +21115,17 @@ function updatePadUI(){
  if(hint){
   var inMatch=["spawn","bus","drop","play"].indexOf(G.state)>=0&&G.match&&!G.paused;
   if(padActive&&inMatch){
-   hint.textContent=g.confirm+" Jump  •  "+g.back+" Crouch  •  tap "+g.interact+" Reload / hold Loot  •  "+g.l2+" Aim  •  "+
+   hint.textContent=(G.match.spectating?
+    g.l1+"/"+g.r1+" switch player  •  sticks orbit  •  "+g.interact+" report  •  "+g.swap+" play again  •  "+g.back+" lobby  •  "+g.options+" menu":
+    (typeof ltmActive==="function"&&ltmActive("horserace"))?
+    "Left stick ride  •  "+g.l3+" gallop  •  "+g.confirm+" jump  •  "+padBtnLabel(padBindType(),padBind("ping"))+" back on track  •  "+g.options+" menu":
+    g.confirm+" Jump  •  "+g.back+" Crouch  •  tap "+g.interact+" Reload / hold Loot  •  "+g.l2+" Aim  •  "+
     g.r2+" Shoot  •  "+g.swap+" Swap  •  "+
     padBtnLabel(padBindType(),padBind("ping"))+" Ping  •  hold "+
     padBtnLabel(padBindType(),padBind("emote"))+" Emote  •  "+
     padBtnLabel(padBindType(),padBind("heal"))+" Heal  •  "+
     padBtnLabel(padBindType(),padBind("shield"))+" Shield  •  "+
-    g.options+" Menu  •  tap "+g.mapBtn+" Map  •  hold "+g.mapBtn+" Inventory";
+    g.options+" Menu  •  tap "+g.mapBtn+" Map  •  hold "+g.mapBtn+" Inventory");
    hint.style.display="block";
   }else hint.style.display="none";
  }
@@ -20880,7 +21148,9 @@ window.addEventListener("gamepaddisconnected",function(e){
  if(e.gamepad.index!==padIndex)return;
  padIndex=null;padType=null;padActive=false;padPrev=[];
  input.padMoveX=0;input.padMoveY=0;input.padSprint=false;
- input.firing=false;input.ads=false;
+ input.padTrig=false;input.padAdsTrig=false;input.padInteractHeld=false;
+ input.firing=!!input.mouseDown;input.ads=!!input.mouseAdsDown;
+ padInteractReset();padLatch={};mapBtnState.down=false;
  toast("🎮 Controller disconnected — keyboard + mouse still work",3600);
  updatePadUI();
 });
@@ -20960,7 +21230,7 @@ function padJump(){
 function padMenuContext(){
  if(G.invOpen||G.mapOpen||G.paused)return true;
  if(document.querySelector(".panel.on"))return true;
- return ["lobby","account","end","matchmaking","offline","boot","menu","hub"].indexOf(G.state)>=0;
+ return ["lobby","account","end","matchmaking","loading","offline","boot","menu","hub"].indexOf(G.state)>=0;
 }
 function padFocusables(){
  var panels=Array.prototype.slice.call(document.querySelectorAll(".panel.on"));
@@ -20975,6 +21245,13 @@ function padFocusables(){
  else if(G.state==="hub")root=$("hub");
  else if(G.state==="account")root=$("account");
  else if(G.state==="end")root=$("end");
+ else if(G.state==="matchmaking")root=$("matchmaking")||document.body;
+ else if(G.state==="loading")root=$("loading")||document.body;
+ else if(G.state==="offline")root=$("offline")||document.body;
+ else if(G.match&&G.match.spectating&&
+   document.getElementById("spectateBar")&&
+   document.getElementById("spectateBar").style.display!=="none")
+  root=document.getElementById("spectateBar");
  else root=document.body;
  var els=Array.prototype.slice.call(root.querySelectorAll(
   "button:not([disabled]),select,input,.modeCard,.skinCard,.invSlot"));
@@ -21234,9 +21511,19 @@ function pollGamepad(dt){
   if(G.match.spectating){
    if(padPressed(pad,padBind("prev"))||padPressed(pad,14))specSwitch(-1);
    if(padPressed(pad,padBind("next"))||padPressed(pad,15))specSwitch(1);
-   if(Math.abs(rx)>dz)input.yaw-=rx*dt*2.4;
-   if(Math.abs(ry)>dz)input.pitch=clamp(input.pitch-ry*dt*2.4,-1.15,1.25);
+   var sox=Math.abs(rx)>dz?rx:(Math.abs(lx)>dz?lx:0);
+   var soy=Math.abs(ry)>dz?ry:(Math.abs(ly)>dz?ly:0);
+   if(sox)input.yaw-=sox*dt*2.4;
+   if(soy)input.pitch=clamp(input.pitch-soy*dt*2.4,-1.15,1.25);
+   if(padPressed(pad,padBind("interact"))){
+    var st2=G.match.specTarget;openReport(st2?st2.name:null);
+    padLatchBtn(padBind("interact"))}
+   else if(padPressed(pad,padBind("swap"))){leaveSpectate(true);
+    padLatchBtn(padBind("swap"))}
+   else if(padPressed(pad,padBind("crouch"))){leaveSpectate(false);
+    padLatchBtn(padBind("crouch"))}
    if(padPressed(pad,padBind("pause"))){openPause();padLatchBtn(padBind("pause"))}
+   padVoiceUpdate(pad,dt,false);
   }else if(!G.match.eliminated&&p.alive){
    /* left stick move (analog, radial deadzone) */
    var mag=Math.sqrt(lx*lx+ly*ly);
@@ -21313,15 +21600,21 @@ function pollGamepad(dt){
    if(padPressed(pad,padBind("swap")))cycleWeapon(1);
    if(padPressed(pad,padBind("prev")))cycleWeapon(-1);
    if(padPressed(pad,padBind("next")))cycleWeapon(1);
-   if(typeof padPingUpdate==="function")padPingUpdate(pad,dt,rx,ry);
+   if(typeof ltmActive==="function"&&ltmActive("horserace")){
+    if(padPressed(pad,padBind("ping"))&&
+       typeof raceBackOnTrack==="function")raceBackOnTrack();
+   }else if(typeof padPingUpdate==="function")padPingUpdate(pad,dt,rx,ry);
    else if(padPressed(pad,padBind("ping")))doPing();
-   if(padPressed(pad,padBind("emote"))&&!emoteWheelOpen)openEmoteWheel();
+   if(!(typeof ltmActive==="function"&&ltmActive("horserace"))&&
+      padPressed(pad,padBind("emote"))&&!emoteWheelOpen)openEmoteWheel();
    if(emoteWheelOpen){
     if(Math.abs(rx)>dz||Math.abs(ry)>dz)emoteWheelPick(rx,ry);
     if(!padBtn(pad,padBind("emote")))closeEmoteWheel(true);
    }
-   if(padPressed(pad,padBind("heal")))quickUse("hp");
-   if(padPressed(pad,padBind("shield")))quickUse("shield");
+   if(!(typeof ltmActive==="function"&&ltmActive("horserace"))){
+    if(padPressed(pad,padBind("heal")))quickUse("hp");
+    if(padPressed(pad,padBind("shield")))quickUse("shield");
+   }
    if(padPressed(pad,padBind("pause"))){openPause();padLatchBtn(padBind("pause"))}
    /* Touchpad/View tap=map hold=inventory: padMapButtonUpdate */
    padVoiceUpdate(pad,dt,true); /* hold R3 talk / tap R3 Strike Tool */
@@ -22778,6 +23071,7 @@ function mountHorse(e,h){
  if(e.isPlayer){
   setCrouch(false);
   banner("🐴 HORSE","WASD ride • Shift gallop • Space jump • E dismount",3400);
+  if(typeof horseSound==="function")horseSound("neigh",h);
   if(typeof tone==="function")tone(520,.12,"triangle",.12);
  }else if(e.isTeammate){
   shareCallout(e,choice(["Horse! Let's ride.","Got a horse — keeping up now.",
@@ -22807,6 +23101,7 @@ function horseJump(h){
 function damageHorse(h,dmg,attacker){
  if(!h||h.dead)return;
  h.hp-=dmg;
+ if(typeof horseSound==="function")horseSound("hurt",h);
  h.fleeT=7;
  var rider=h.rider;
  if(h.hp<=0){
@@ -26112,14 +26407,51 @@ groundH=function(x,z){
  if(inRaceArea29(x,z))return raceGroundH29(x,z);
  return _groundH29(x,z);
 };
+/* v3.0.5 out-of-bounds block: invisible barrier ring around
+   Race Isle (explore + race, on foot or mounted, player and
+   bots). Flat island top ends ~252, slope/water after that, so
+   the wall sits at 248 — before the water, past the track,
+   grandstand, stables, trees and rocks. Warning on approach,
+   bounce back inside on contact. Anyone nearer Race Isle than
+   Cinderhaven is treated as Race Isle, so even a teleport or
+   tunnel past the old 420 check can never fall through to the
+   main-island barrier and get flung across the map. */
+var RACE_BARRIER_R=248,RACE_WARN_R=226,raceBarrierWarnT=0;
 var _clampBarrier29=clampToBarrier;
 clampToBarrier=function(e,dt){
- if(e&&e.pos&&inRaceArea29(e.pos.x,e.pos.z)){
+ if(e&&e.pos){
   var dx=e.pos.x-RACE_C.x,dz=e.pos.z-RACE_C.z;
-  var d=Math.sqrt(dx*dx+dz*dz),max=292;
-  if(d>max){e.pos.x=RACE_C.x+dx/d*max;
-            e.pos.z=RACE_C.z+dz/d*max}
-  return;
+  var d=Math.sqrt(dx*dx+dz*dz);
+  if(d<1500){
+   e._raceBarrierHit=false;
+   if(e.isPlayer&&d>RACE_WARN_R&&G.time>raceBarrierWarnT){
+    raceBarrierWarnT=G.time+3.2;
+    banner("TURN BACK!","That's the edge of Race Isle",1800);
+    if(typeof SFX!=="undefined"&&SFX.riftwall)SFX.riftwall();
+   }
+   if(d>RACE_BARRIER_R){
+    var nx=dx/d,nz=dz/d,inside=RACE_BARRIER_R-8;
+    e.pos.x=RACE_C.x+nx*inside;
+    e.pos.z=RACE_C.z+nz*inside;
+    e._raceBarrierHit=true;
+    /* bounce: reflect outward velocity back inward */
+    if(e.velX!==undefined&&e.velZ!==undefined){
+     var out=e.velX*nx+e.velZ*nz;
+     if(out>0){e.velX-=1.6*out*nx;e.velZ-=1.6*out*nz}
+    }
+    if(e.moveDirX!==undefined&&e.moveDirZ!==undefined){
+     var mOut=e.moveDirX*nx+e.moveDirZ*nz;
+     if(mOut>0){e.moveDirX-=1.6*mOut*nx;
+      e.moveDirZ-=1.6*mOut*nz}
+    }
+    /* bots: aim back at the island instead of grinding the wall */
+    if(!e.isPlayer){
+     e.moveTarget={x:RACE_C.x,z:RACE_C.z};
+     if(e.yaw!==undefined)e.yaw=Math.atan2(-nx,-nz);
+    }
+   }
+   return;
+  }
  }
  return _clampBarrier29(e,dt);
 };
@@ -26134,6 +26466,101 @@ function racePoint29(theta,lane){
 function raceTheta29(x,z){
  return Math.atan2((z-RACE_C.z)/RACE_B,(x-RACE_C.x)/RACE_A);
 }
+
+/* v3.0.4 racecourse remake: dirt oval, inner grass, white rails,
+   starting gate, grandstand, finish post, furlong markers,
+   infield pond/trees, stables/paddock, lap checkpoints. */
+function decorateRaceTrack30(g,gy){
+ var C=RACE_C;
+ /* inner grass ellipse + mowing stripes */
+ var inner=new THREE.Mesh(new THREE.CircleGeometry(1,48),mat(eventActive()?0xe8f0f2:0x4e9440,.95));
+ inner.rotation.x=-Math.PI/2;inner.scale.set(RACE_A-RACE_W/2-1,RACE_B-RACE_W/2-1,1);
+ inner.position.set(C.x,gy+.045,C.z);inner.receiveShadow=true;g.add(inner);
+ for(var ms=-4;ms<=4;ms++){
+  var stripe=box(g,(RACE_A-RACE_W/2)*1.55,.02,7,ms%2?0x57a047:0x478a3a,C.x,gy+.055,C.z+ms*15,0,false);
+  stripe.receiveShadow=true;
+ }
+ /* dirt harrow lines */
+ [-8,-4,0,4,8].forEach(function(lane){
+  var seg=96,verts=[],idx=[];
+  for(var i=0;i<=seg;i++){var th=i/seg*Math.PI*2;
+   var a=racePoint29(th,lane-.18),b=racePoint29(th,lane+.18);
+   verts.push(a.x,gy+.085,a.z,b.x,gy+.085,b.z);
+   if(i<seg){var k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2)}}
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  var line=new THREE.Mesh(geo,mat(0x9a7648,.97));line.receiveShadow=true;g.add(line);
+ });
+ /* starting gate: 12 numbered stalls behind grid */
+ var gateTheta=RACE_START-30/126, gateC=racePoint29(gateTheta,0);
+ var gateYaw=Math.atan2(-Math.sin(gateTheta)*RACE_A,Math.cos(gateTheta)*RACE_B);
+ for(var si=0;si<12;si++){
+  var lane=-11+si*2, gp=racePoint29(gateTheta,lane);
+  var stall=new THREE.Group();stall.position.set(gp.x,gy,gp.z);stall.rotation.y=gateYaw;g.add(stall);
+  box(stall,.14,3.1,4.6,0x2e6b9a,-.95,1.55,0);box(stall,.14,3.1,4.6,0x2e6b9a,.95,1.55,0);
+  box(stall,2.05,.28,4.8,0xf4f0e6,0,3.25,0);
+  var door=box(stall,1.7,2.2,.1,0xc23b3b,0,1.35,2.45);door.rotation.y=.55;
+  box(stall,1.7,.7,.12,0xffc21c,0,2.85,2.36,0,false);
+  var num=textSprite(String(si+1),"#ffffff",.62);num.position.set(gp.x,gy+4.15,gp.z);g.add(num);
+ }
+ var gateSign=textSprite("STARTING GATE","#ffc21c",1.25);
+ gateSign.position.set(gateC.x,gy+6.2,gateC.z);g.add(gateSign);
+ /* finish post + banner at start/finish */
+ var fp=racePoint29(RACE_START,RACE_W/2+3.4);
+ for(var fb=0;fb<6;fb++)cyl(g,.32,.32,1.15,fb%2?0xc23b3b:0xffffff,fp.x,gy+.6+fb*1.15,fp.z,10);
+ sph(g,.55,mat(0xffc21c,.35,0x997700),fp.x,gy+7.3,fp.z);
+ var fin=textSprite("🏁 FINISH","#ffffff",1.5);
+ var fc=racePoint29(RACE_START,0);fin.position.set(fc.x,gy+12.6,fc.z);g.add(fin);
+ addCollider(fp.x,fp.z,.45,.45,gy+7,gy-.2);
+ /* furlong markers 1F..7F + half */
+ for(var f=1;f<=7;f++){
+  var th=RACE_START-f*(Math.PI*2/8), mp=racePoint29(th,-RACE_W/2-3.2);
+  cyl(g,.14,.18,3.6,0xffffff,mp.x,gy+1.8,mp.z,8);
+  box(g,1.7,1.05,.12,f%2?0xc23b3b:0x2e6b9a,mp.x,gy+3.9,mp.z,-th,0,false);
+  var fs=textSprite(f+"F","#ffffff",.8);fs.position.set(mp.x,gy+5,mp.z);g.add(fs);
+ }
+ /* lap checkpoint signs at quarters */
+ [["¼ LAP",0],["½ LAP",Math.PI],["¾ LAP",Math.PI*1.5]].forEach(function(o){
+  var cp=racePoint29(o[1],0),cs=textSprite(o[0],"#ffe9a3",1.05);
+  cs.position.set(cp.x,gy+10.2,cp.z);g.add(cs);
+ });
+ /* infield pond + dock + reeds */
+ var pond=new THREE.Mesh(new THREE.CircleGeometry(17,32),waterMaterial(0x1a5a7a,0x4da3c4));
+ pond.rotation.x=-Math.PI/2;pond.scale.set(1.45,1,1);
+ pond.position.set(C.x-58,gy+.09,C.z+34);g.add(pond);
+ box(g,12,.35,2.6,0x8a5a36,C.x-58,gy+.35,C.z+18);
+ for(var rd=0;rd<14;rd++){
+  var ra=rd/14*Math.PI*2;
+  cyl(g,.05,.08,1.7,0x3f7a34,C.x-58+Math.cos(ra)*24,gy+.85,C.z+34+Math.sin(ra)*16.5,5);
+ }
+ var pondSign=textSprite("INFIELD POND","#bfeaff",.85);
+ pondSign.position.set(C.x-58,gy+3.4,C.z+34);g.add(pondSign);
+ /* paddock walking ring + fence + hay/troughs near stables */
+ var ring=new THREE.Mesh(new THREE.RingGeometry(13,16.5,36),mat(0xc9b184,.97));
+ ring.rotation.x=-Math.PI/2;ring.position.set(C.x+52,gy+.06,C.z-28);ring.receiveShadow=true;g.add(ring);
+ for(var pf=0;pf<20;pf++){
+  var pa=pf/20*Math.PI*2,px=C.x+52+Math.cos(pa)*16.5,pz=C.z-28+Math.sin(pa)*16.5;
+  box(g,.18,1.15,.18,0xf4f0e6,px,gy+.57,pz,0,false);
+ }
+ var padSign=textSprite("PADDOCK","#ffe9a3",1.1);
+ padSign.position.set(C.x+52,gy+4.6,C.z-28);g.add(padSign);
+ [[-30,-18],[-8,-18],[14,-18],[40,-12]].forEach(function(o){
+  var hay=cyl(g,1.05,1.05,1.5,0xe3c26a,C.x+o[0],gy+1.05,C.z+o[1],12);
+  hay.rotation.z=Math.PI/2;
+  box(g,3.2,.7,1.1,0x6b7c8c,C.x+o[0]+4,gy+.35,C.z+o[1]);
+ });
+ /* flower beds + winner circle */
+ for(var fl=0;fl<26;fl++){
+  var fa2=fl/26*Math.PI*2;
+  sph(g,.34,mat([0xff8ac2,0xffd54a,0xc23b3b,0xffffff][fl%4],.8),
+   C.x+Math.cos(fa2)*10,gy+.45,C.z+22+Math.sin(fa2)*7).castShadow=false;
+ }
+ var winSign=textSprite("WINNER'S CIRCLE","#ffc21c",1.0);
+ winSign.position.set(C.x,gy+6.4,C.z+22);g.add(winSign);
+ window.__raceTrack30={gate:12,furlongs:7,pond:true,paddock:true};
+}
+
 function buildRaceIsle29(){
  var g=new THREE.Group();world.group.add(g);
  world.raceGroup=g;
@@ -26221,7 +26648,7 @@ function buildRaceIsle29(){
    var th2=(fi+1)/64*Math.PI*2,fp2=racePoint29(th2,lane);
    var mx=(fp.x+fp2.x)/2,mz=(fp.z+fp2.z)/2;
    var len=Math.sqrt(dist2(fp.x,fp.z,fp2.x,fp2.z));
-   var rail=box(g,.12,.16,len,fi%2?0xc23b3b:0xf4f0e6,
+   var rail=box(g,.12,.16,len,0xffffff,
     mx,gy+1.02,mz,0,false);
    rail.rotation.y=Math.atan2(fp2.x-fp.x,fp2.z-fp.z);
    var rail2=box(g,.1,.13,len,0xf4f0e6,mx,gy+.55,mz,0,false);
@@ -26326,6 +26753,7 @@ function buildRaceIsle29(){
  }
  var isleSign=textSprite("🐴 RACE ISLE","#ffc21c",2.0);
  isleSign.position.set(C.x,gy+17,C.z-6);g.add(isleSign);
+ decorateRaceTrack30(g,gy);
  window.__raceIsleBuilt=true;
  return g;
 }
@@ -26696,11 +27124,10 @@ dismountHorse=function(e,forced){
  return _dismount29(e,forced);
 };
 /* T = back on track if you get stuck */
-document.addEventListener("keydown",function(e){
- if(e.code!=="KeyT"||e.repeat)return;
+function raceBackOnTrack(){
  var m=G.match;
  if(!m||!ltmActive("horserace")||!m.race||
-    m.race.phase!=="racing")return;
+    m.race.phase!=="racing")return false;
  var p=m.player,th=raceTheta29(p.pos.x,p.pos.z);
  var pt=racePoint29(th,0);
  if(p.riding){
@@ -26711,6 +27138,11 @@ document.addEventListener("keydown",function(e){
  p.pos.set(pt.x,raceGroundH29(pt.x,pt.z)+1.12,pt.z);
  p.raceTheta=th;
  banner("","Back on track!",1200);
+ return true;
+}
+document.addEventListener("keydown",function(e){
+ if(e.code!=="KeyT"||e.repeat)return;
+ raceBackOnTrack();
 });
 /* no inventory / big map / weapon keys in the race */
 var _toggleInv29=toggleInventory;
@@ -26886,7 +27318,7 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
  burgerLootActive:burgerLootActive,
  getStreak:function(){return raceWinStreak29},
  setStreak:function(n){raceWinStreak29=n},
- RACE_C:RACE_C};
+ RACE_C:RACE_C,RACE_BARRIER_R:RACE_BARRIER_R};
 </script>
 
 <script>
@@ -28201,6 +28633,15 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
      !fb.alive||fb.knocked||aliveEntities().length<aliveBefore,
      "alive "+aliveBefore+"->"+aliveEntities().length);
    }
+  }
+  /* v3.0.3: spectate can NEVER target a horse/target dummy */
+  if(G.match&&G.match.spectating){
+   G.match.specTarget={name:"Horse",alive:true,g:{},x:0,z:0};
+   updateSpectate(.016);
+   assert("spectate never targets a horse",
+    isSpecPlayer(G.match.specTarget)&&
+    specTargets().every(isSpecPlayer),
+    G.match.specTarget&&G.match.specTarget.name);
   }
   document.getElementById("specLobby").click();await wait(400);
   await waitFor(function(){return G.state==="lobby"},8000,"return to lobby");
@@ -29524,12 +29965,12 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    G.match.all=fullAll29;
    G.matchKind=savedKind29;G.ltm=savedLtm29;
    enterLobby();
-   assert("v3.0.2 horse entry leaves loading screen",
+   assert("v3.0.3 horse entry leaves loading screen",
     !document.getElementById("loading").classList.contains("on"));
    /* LTM queues wait for real players first (30s), then bot-fill */
    G.matchKind="ltm";G.ltm="horserace";G.mode="solo";
    startMatchmaking();
-   assert("v3.0.2 horse queue waits real-first, total 12",
+   assert("v3.0.3 horse queue waits real-first, total 12",
     G.state==="matchmaking"&&window.__mm.publicQueue&&
     window.__mm.phase==="queue"&&window.__mm.total===12&&
     window.__mm.botFillIn>25,
@@ -29584,6 +30025,30 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    assert("v3.0 skin outfit layer detailed",mesh30>110,"meshes="+mesh30);
    assert("v3.0 Race Isle hidden far from island",
     Math.sqrt(RACE_C.x*RACE_C.x+RACE_C.z*RACE_C.z)>5000);
+   /* v3.0.5: out-of-bounds barrier — player, bot, horse, escape */
+   var bp30={pos:{x:RACE_C.x+400,z:RACE_C.z},isPlayer:true,
+    velX:9,velZ:0};
+   clampToBarrier(bp30,.016);
+   var bd30=Math.sqrt(dist2(bp30.pos.x,bp30.pos.z,
+    RACE_C.x,RACE_C.z));
+   assert("v3.0.5 race barrier bounces player inside + reflects",
+    bd30<=248&&bp30._raceBarrierHit===true&&bp30.velX<0,
+    "dist="+bd30.toFixed(0)+" velX="+bp30.velX.toFixed(1));
+   var bb30={pos:{x:RACE_C.x,z:RACE_C.z-900},isPlayer:false};
+   clampToBarrier(bb30,.016);
+   var bbd30=Math.sqrt(dist2(bb30.pos.x,bb30.pos.z,
+    RACE_C.x,RACE_C.z));
+   assert("v3.0.5 race barrier catches bots + far escapees",
+    bbd30<=248&&bb30.moveTarget&&
+    bb30.moveTarget.x===RACE_C.x,"dist="+bbd30.toFixed(0));
+   var bh30={pos:{x:RACE_C.x-300,z:RACE_C.z+300}};
+   clampToBarrier(bh30,.016);
+   assert("v3.0.5 race barrier catches mounted/horse probe",
+    Math.sqrt(dist2(bh30.pos.x,bh30.pos.z,RACE_C.x,RACE_C.z))<=248);
+   var bi30={pos:{x:RACE_C.x+100,z:RACE_C.z+40},isPlayer:true};
+   clampToBarrier(bi30,.016);
+   assert("v3.0.5 race barrier leaves inside positions alone",
+    bi30.pos.x===RACE_C.x+100&&!bi30._raceBarrierHit);
   }catch(e29){
    assert("v2.9 section completed",false,
     String(e29&&e29.stack||e29).slice(0,300));
