@@ -467,7 +467,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
   <div id="acctStep" style="display:none;flex-direction:column;align-items:center;gap:16px">
     <p class="bootmsg" id="acctStepMsg" style="font-size:20px;color:#fff">Connecting…</p>
     <div class="spinner" id="acctSpin"></div>
-    <input id="acctName" maxlength="16" placeholder="Choose your username" autocomplete="off">
+    <input id="acctName" maxlength="20" placeholder="Choose your username" autocomplete="off">
     <input id="acctPin" maxlength="8" inputmode="numeric" type="password" placeholder="Account PIN (4–8 digits)" autocomplete="off" style="display:none;font-family:Arial,sans-serif;font-weight:bold;font-size:20px;padding:14px 18px;width:min(420px,90vw);background:rgba(8,28,56,.85);color:#fff;border:3px solid rgba(255,255,255,.4);text-align:center;outline:none">
     <p class="bootmsg" id="acctErr" style="color:#ff8a8a;min-height:20px"></p>
     <p id="acctSuggest"></p>
@@ -524,7 +524,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <button class="btn" id="playBtn">PLAY!</button>
     </div>
   </div>
-  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.6 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
+  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.8 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
   <div class="panel" id="modePanel"><div class="card">
     <h2>SELECT MODE</h2>
     <div class="modeGrid">
@@ -6402,7 +6402,11 @@ var UNLOCK_SKINS=[
  {name:"Snowman",build:"m",top:0xf4f8fb,vest:0xe8f2f8,pants:0xdfeaf2,skin:0xffffff,
   hair:0x22262e,accent:0xff7a1a,scarf:0xc23b3b,style:"snowman",boots:0x3a2c1c,
   sleeve:"long",pattern:"plain",
-  unlock:{type:"mythic",label:"Find the Mythic Blizzard Breaker ❄"}}
+  unlock:{type:"mythic",label:"Find the Mythic Blizzard Breaker ❄"}},
+ /* Haven Scout: approved Blender design, FREE for everyone (unlock:null) */
+ {name:"Haven Scout",build:"f",top:0x0f7a7d,vest:0xe8641e,pants:0x55663f,skin:0x9a6238,
+  hair:0x17110d,accent:0xff7a1a,scarf:null,style:"scout",boots:0x0f7a7d,
+  sleeve:"long",pattern:"plain",unlock:null}
 ];
 function allSkins(){return SKINS.concat(UNLOCK_SKINS)}
 var EMOTES=[
@@ -6833,6 +6837,24 @@ function outfitLayer30(skin,torso,headG,body,aL,aR,lL,lR,mats){
   muzzle.scale.set(1.05,.8,1.15);
   var tail2=cap(torso,.07,.5,mat(0x3a2a1a,.95),0,.05,-.42);
   tail2.rotation.x=.5;
+ }else if(nm==="Haven Scout"){
+  /* cream top under open teal jacket, orange hood lining, chest strap pouch */
+  box(torso,.2,.5,.045,mat(0xf2e6cf,.92),0,.44,.2,0,false);
+  var hoodL=new THREE.Mesh(new THREE.TorusGeometry(.19,.045,8,18),mat(0xe8641e,.9));
+  hoodL.position.set(0,1.72,-.16);hoodL.rotation.x=.45;hoodL.castShadow=true;body.add(hoodL);
+  box(torso,.14,.18,.07,mat(0x3a3f35,.85),.17,.34,.22); /* strap pouch */
+  [-1,1].forEach(function(sd){
+   /* fingerless glove cuff + wrist wrap */
+   cyl(sd<0?aL.el:aR.el,.085,.09,.12,mat(0x2c3138,.85),0,-.34,0,10);
+   cyl(sd<0?aL.el:aR.el,.092,.092,.05,mat(0xe8641e,.85),0,-.26,0,10);
+   /* cargo thigh pouch + strap, orange knee pad */
+   box(sd<0?lL.hip:lR.hip,.15,.2,.08,mat(0x46543a,.92),sd*.15,-.3,.05);
+   cyl(sd<0?lL.hip:lR.hip,.15,.14,.06,mat(0x2c2f26,.85),0,-.18,0,12);
+   var kp=sph(sd<0?lL.knee:lR.knee,.095,mat(0xe8641e,.8),0,-.02,.1);
+   kp.scale.set(1,1.1,.55);
+   /* teal/white high-top boot cuff */
+   cyl(sd<0?lL.knee:lR.knee,.105,.115,.16,mat(0xf2ede2,.85),0,-.42,0,12);
+  });
  }else if(skin.style==="teammate"){
   var ponyBig=cap(headG,.11,.72,hairM,.06,-.12,-.3);
   ponyBig.rotation.x=.3;
@@ -7101,6 +7123,20 @@ function makeCharacter(skin,opts){
   brim2.scale.z=1.02;
   box(headG,.09,.07,.02,accM,.13,.33,.2,0,false); /* beanie patch */
   sph(headG,.06,mat(0x2c3138,.95),0,.52,-.02).castShadow=false; /* pom */
+ }else if(skin.style==="scout"){ /* Haven Scout: black high side ponytail, teal ends */
+  hairCap(.3,.215);
+  sph(headG,.1,hairM,.14,.42,-.08); /* ponytail knot */
+  var ponyS=cap(headG,.085,.55,hairM,.22,.05,-.16);ponyS.rotation.z=.22;ponyS.rotation.x=.15;
+  var ponyTip=cap(headG,.07,.3,mat(0x19d3c5,.9),.3,-.32,-.2);ponyTip.rotation.z=.25;
+  var tie=cyl(headG,.06,.06,.07,mat(0xe8641e,.85),.16,.36,-.1,10);tie.rotation.z=.5;
+  [-1,1].forEach(function(sd){
+   var frS=cap(headG,.038,.18,hairM,sd*.16,.14,.1);frS.rotation.z=sd*.18;
+   var hoop=new THREE.Mesh(new THREE.TorusGeometry(.045,.012,6,16),mat(0xffc21c,.35));
+   hoop.position.set(sd*.185,.08,.02);hoop.rotation.y=Math.PI/2;headG.add(hoop);
+   [[.1,.14],[.13,.12],[.07,.115]].forEach(function(o){
+    var fk=sph(headG,.008,mat(0x6b4226,.8),sd*o[0],o[1],.185);
+    fk.castShadow=false;det(fk)});
+  });
  }else if(skin.style==="teammate"){ /* Teammate: purple ponytail + goggles on forehead */
   hairCap(.3,.215);
   var pony2=cap(headG,.085,.5,hairM,.05,.02,-.26);pony2.rotation.x=.34;
@@ -7837,7 +7873,7 @@ function activateAccount(profile,bucketOverride){
 function accountKindLabel(){
  if(!G.profile)return "Not signed in";
  if(G.profile.guest)return "Guest — progress not saved";
- if(G.profile.server)return "Server account";
+ if(G.profile.server)return window.__serverSession?"Server account (shows in Admin HQ)":"Server account — sign in again to sync with Admin HQ";
  return "Local test account — this PC only";
 }
 function accountPlatformLabel(){
@@ -11518,8 +11554,8 @@ function makeHorse(color){
  ball(body,.3,coat,-.32,1.44,.78,.6,1.0,.9);        /* shoulder L */
  ball(body,.3,coat,.32,1.44,.78,.6,1.0,.9);         /* shoulder R */
  if(eventActive()){
-  box(g,.98,.2,1.2,mat(0xc23b3b,.9),0,2.0,-.18,0,false);
-  box(g,1.0,.09,1.22,whiteM,0,1.9,-.18,0,false);
+  box(g,.98,.08,1.2,mat(0xc23b3b,.9),0,2.09,-.18,0,false);
+  box(g,1.0,.05,1.22,whiteM,0,2.04,-.18,0,false);
   [-.48,.48].forEach(function(o){
    sph(g,.09,mat(0xffd54a,.35,0x997700),o,1.82,.72).castShadow=false;
    sph(g,.09,mat(0xffd54a,.35,0x997700),o,1.82,-1.0).castShadow=false;
@@ -11624,7 +11660,7 @@ function makeHorse(color){
  /* ---- legs: upper + knee + cannon + fetlock + hoof, socks ---- */
  var legs=[],knees=[];
  [[-.3,.78,1],[.3,.78,1],[-.3,-.82,0],[.3,-.82,0]].forEach(function(o,idx){
-  var hip=new THREE.Group();hip.position.set(o[0],1.34,o[1]);g.add(hip);
+  var hip=new THREE.Group();hip.position.set(o[0],1.43,o[1]);g.add(hip);
   var upper=limb(hip,o[2]?.17:.21,.11,.78,coat,0,-.36,0);
   upper.scale.z=1.25;
   if(!o[2])ball(hip,.24,coat,0,-.22,-.08,.72,1.25,1.0); /* hind thigh */
@@ -11791,7 +11827,7 @@ function updateHorses(dt){
       h.yaw=Math.atan2(hx,hz)}
      h.speed*=.4;h.tx=h.x-bnx*30;h.tz=h.z-bnz*30;
     }
-    h.phase+=dt*(1.5+h.speed*.92);
+    h.phase+=dt*(2.0+h.speed*.5);
    }
   }
   /* jump physics */
@@ -11819,8 +11855,8 @@ function updateHorses(dt){
    clamp(-h.velY*.022,-.32,.38);
   var roll=gallop?Math.sin(h.phase)*.03:spd>.4?Math.sin(h.phase)*.012:0;
   h.g.rotation.set(pitch,h.yaw,roll);
-  var offsets=gallop?[0,.16,.52,.68]:trot?[0,.5,.5,0]:[0,.5,.25,.75];
-  var swingAmp=gallop?.92:trot?.68:.5;
+  var offsets=gallop?[0,.14,.5,.64]:trot?[0,.5,.5,0]:[0,.5,.25,.75];
+  var swingAmp=gallop?.78:trot?.6:.45;
   for(var li=0;li<4;li++){
    var ph=h.phase+offsets[li]*Math.PI*2;
    var leg=h.legs[li];if(!leg)continue;
@@ -16134,11 +16170,11 @@ function usernameTaken(name,opts){
  return false;
 }
 function suggestUsernames(name){
- var base=String(name||"Player").replace(/[^A-Za-z0-9]/g,"").slice(0,12)||"Player";
+ var base=String(name||"Player").replace(/[^A-Za-z0-9]/g,"").slice(0,16)||"Player";
  var out=[];
  for(var i=0;i<40&&out.length<3;i++){
   var cand=base+(i===0?randi(2,99):randi(100,9999));
-  if(cand.length>16)cand=cand.slice(0,16);
+  if(cand.length>20)cand=cand.slice(0,20);
   if(checkUsername(cand,{allowOwn:true}).ok&&out.indexOf(cand)<0)out.push(cand);
  }
  return out;
@@ -16227,7 +16263,7 @@ function blockedUsername(name,chk,input){
 }
 function validUsername(n){
  n=(n||"").trim();
- if(n.length<3||n.length>16)return null;
+ if(n.length<3||n.length>20)return null;
  if(!/^[A-Za-z0-9_. ']+$/.test(n))return null;
  return n;
 }
@@ -16344,11 +16380,11 @@ async function finishServerAuth(data,name,pin,mode){
  activateAccount({username:a.username,platform:"Server",server:true,
   accountKey:nameKey(a.username),createdAt:a.createdAt||Date.now()});
  /* server stats are the truth for a server account */
- if(typeof a.level==="number")G.stats.level=a.level;
- if(typeof a.xp==="number")G.stats.xp=a.xp;
- if(typeof a.wins==="number")G.stats.wins=a.wins;
- if(typeof a.elims==="number")G.stats.elims=a.elims;
- if(typeof a.matches==="number")G.stats.matches=a.matches;
+ if(typeof a.level==="number")G.stats.level=Math.max(G.stats.level||1,a.level);
+ if(typeof a.xp==="number")G.stats.xp=Math.max(G.stats.xp||0,a.xp);
+ if(typeof a.wins==="number")G.stats.wins=Math.max(G.stats.wins||0,a.wins);
+ if(typeof a.elims==="number")G.stats.elims=Math.max(G.stats.elims||0,a.elims);
+ if(typeof a.matches==="number")G.stats.matches=Math.max(G.stats.matches||0,a.matches);
  if(!G.userAccounts)G.userAccounts={};
  G.userAccounts[nameKey(a.username)]={username:a.username,platform:"Server",
   pinHash:await hashPin(pin,a.username),
@@ -16366,6 +16402,38 @@ async function finishServerAuth(data,name,pin,mode){
   ("Welcome, "+a.username+"!"),4200);
  routeAfterAccount();return true;
 }
+/* Existing local account -> server, automatically on the live link.
+   Uses the stored local PIN hash (PIN itself never sent) + local stats,
+   so an account made before the server (or wiped by a free-host restart)
+   appears in Admin HQ without Marke' recreating it. */
+async function migrateLocalAccountToServer(){
+ if(location.protocol!=="http:"&&location.protocol!=="https:")return false;
+ if(window.__serverSession)return true;
+ if(!G.profile||G.profile.guest||!G.profile.username)return false;
+ var ua=G.userAccounts?G.userAccounts[nameKey(G.profile.username)]:null;
+ if(!ua||!/^sha256:[0-9a-f]{64}$/.test(ua.pinHash||""))return false;
+ try{
+  var r=await fetch("/api/migrate-local",{method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({username:G.profile.username,localPinHash:ua.pinHash,
+    createdAt:ua.createdAt||G.profile.createdAt||Date.now(),
+    stats:{level:G.stats.level,xp:G.stats.xp,wins:G.stats.wins,
+     elims:G.stats.elims,matches:G.stats.matches}})});
+  var data=null;try{data=await r.json()}catch(e){}
+  if(r.ok&&data&&data.token&&data.account){
+   window.__hasGameServer=true;
+   window.__serverSession={token:data.token,account:data.account};
+   try{localStorage.setItem("cr-server-session",JSON.stringify({token:data.token}))}catch(e){}
+   G.profile.server=true;G.profile.platform="Server";
+   ua.platform="Server";saveGame();refreshAccountLabels();
+   toast("Account synced to server: "+data.account.username,3600);
+   return true;
+  }
+  if(data&&data.exists){window.__hasGameServer=true;refreshAccountLabels();}
+ }catch(e){}
+ return false;
+}
+window.__migrateLocalAccountToServer=migrateLocalAccountToServer;
 async function tryServerAuth(name,pin,acctFail){
  if(location.protocol!=="http:"&&location.protocol!=="https:")return false;
  if(window.__serverSessionReady){
@@ -16390,16 +16458,30 @@ async function tryServerAuth(name,pin,acctFail){
    mode==="signin"?"/api/login":"/api/register",name,pin);
  }catch(e){
   restore();
-  if(e&&e.name==="AbortError"){
-   acctFail("Server took too long — try again.");return true;
+  /* On the LIVE server (Render/localhost) never silently fall back to
+     a local-only account — that account would never show in Admin HQ.
+     Local fallback is only for the static/file test build. */
+  var liveHost=window.__hasGameServer===true||
+   /(^|\.)onrender\.com$/.test(location.hostname)||
+   location.hostname==="localhost"||location.hostname==="127.0.0.1";
+  if(liveHost){
+   acctFail(e&&e.name==="AbortError"?
+    "Server took too long (it may be waking up) — wait a few seconds and try again.":
+    "Could not reach the game server — wait for it to wake up, then try again. Your account was NOT created locally.");
+   return true;
   }
-  return false; /* unreachable here: local flow still works */
+  return false; /* static test build: local flow still works */
  }
  if(res.ok&&res.data&&res.data.token&&res.data.account){
   return finishServerAuth(res.data,name,pin,mode);
  }
- /* No game-server API answering (static host): fall back to local. */
+ /* No game-server API answering: static host falls back to local,
+    but the live server must never create a local-only account. */
  if(!res.data||!res.data.error){
+  if(window.__hasGameServer===true||/(^|\.)onrender\.com$/.test(location.hostname)||
+     location.hostname==="localhost"||location.hostname==="127.0.0.1"){
+   restore();acctFail("Game server is not answering yet — wait for it to wake up, then try again.");return true;
+  }
   window.__hasGameServer=false;restore();return false;
  }
  /* Created before, tapped Sign Up again: same PIN signs them in. */
@@ -16419,9 +16501,15 @@ async function tryServerAuth(name,pin,acctFail){
   var ua=G.userAccounts?G.userAccounts[nameKey(name)]:null;
   if(ua&&ua.pinHash&&ua.pinHash===await hashPin(pin,name)){
    try{
-    var reg=await serverAuthRequest("/api/register",name,pin);
-    if(reg.ok&&reg.data&&reg.data.token&&reg.data.account)
-     return finishServerAuth(reg.data,name,pin,"signin");
+    var migR=await fetch("/api/migrate-local",{method:"POST",
+     headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({username:name,localPinHash:ua.pinHash,
+      createdAt:ua.createdAt||Date.now(),
+      stats:{level:G.stats.level,xp:G.stats.xp,wins:G.stats.wins,
+       elims:G.stats.elims,matches:G.stats.matches}})});
+    var migD=null;try{migD=await migR.json()}catch(e){}
+    if(migR.ok&&migD&&migD.token&&migD.account)
+     return finishServerAuth(migD,name,pin,"signin");
    }catch(e){}
   }
  }
@@ -16432,7 +16520,7 @@ async function tryServerAuth(name,pin,acctFail){
 async function confirmAccount(){
  var name=validUsername($("acctName").value);
  if(!name){
-  $("acctErr").textContent="Username needs 3–16 characters (letters, numbers, _ or ').";
+  $("acctErr").textContent="Username needs 3–20 characters (letters, numbers, _ or ').";
   shakeBadName($("acctName"));SFX.click();return;
  }
  var pinEl=$("acctPin"),pin=pinEl?pinEl.value.trim():"";
@@ -18341,7 +18429,7 @@ function wireUI(){
      '<i style="width:22px;height:22px;background:#'+(sk.accent||sk.skin).toString(16).padStart(6,"0")+'"></i></span>'+
     '<b>'+sk.name+'</b><br><small style="color:'+(locked?"#ffb020":"#7dffec")+'">'+
     (locked?"🔒 "+(sk.unlock?sk.unlock.label:"Locked"):
-     (i<SKINS.length?"FREE":"✓ UNLOCKED")+(i===G.skinIdx?" • ✓ EQUIPPED":""))+'</small></button>');
+     (i<SKINS.length||!sk.unlock?"FREE":"✓ UNLOCKED")+(i===G.skinIdx?" • ✓ EQUIPPED":""))+'</small></button>');
    card.addEventListener("click",function(){
     previewIdx=i;SFX.click();refreshLobbySkin(i);renderLocker()});
    grid.appendChild(card);
@@ -18385,7 +18473,7 @@ function wireUI(){
  var chalBtn=el('<button class="btn blue small">CHALLENGES</button>');
  menuBtns.appendChild(newsBtn);menuBtns.appendChild(chalBtn);
  var lobby=$("lobby");
- var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard"><h3>🐴 v3.0.6 — RACE ISLE VISIBLE</h3><ul><li>Horse Race island actually renders now: dirt oval, white rails, grandstand, stables, grass. The loading generator was stopping before building it. Explore is a full 60 seconds and the HUD says RACE ISLE.</li></ul></div><div class="newsCard"><h3>🧱 v3.0.5 — RACE ISLE EDGE BLOCKED</h3><ul><li>Horse Race island now has an invisible out-of-bounds barrier: wander too far during explore or the race and you get a TURN BACK warning and bounce back inside — on foot, on your horse, bots too. No swimming off Race Isle.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.4 — REAL RACECOURSE</h3><ul><li>Horse Race map remade like a real track: dirt oval, inner grass, white rails, 12-stall starting gate, grandstand, finish post, furlong markers, infield pond, stables + paddock.</li></ul></div><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
+ var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard"><h3>🧭 v3.0.9 — HAVEN SCOUT FREE SKIN</h3><ul><li>New <b>Haven Scout</b> skin in the Locker — free for everyone, no unlock needed. Teal/orange hooded utility jacket, side ponytail with teal ends, hoop earrings, olive cargos, high-top boots.</li></ul></div><div class="newsCard"><h3>🏢 v3.0.8 — ACCOUNTS + ADMIN HQ FIXED</h3><ul><li>Sign In / Create Account on the live link always creates a real server account (no silent local-only fallback), so it shows in Admin HQ. HQ now lists real players + all 50 bot accounts, with backup export/import.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.7 — HORSES + RACE ISLE FIXED</h3><ul><li>Horses rebuilt clean: no duplicate boxy muzzle/eyes/mane floating over the animated head, hooves plant on the ground, calmer gallop cycle, rider stays seated even standing still. Race Isle polished: track/rails/grandstand/stables/gate surfaces lifted to stop flicker, checkered finish line aligned, rail collision tightened so corners do not block invisibly, barrier kept. <b>Horse Costume now unlocks at 3 Horse Race wins in a row</b> in the same session/server — was 10.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.6 — RACE ISLE VISIBLE</h3><ul><li>Horse Race island actually renders now: dirt oval, white rails, grandstand, stables, grass. The loading generator was stopping before building it. Explore is a full 60 seconds and the HUD says RACE ISLE.</li></ul></div><div class="newsCard"><h3>🧱 v3.0.5 — RACE ISLE EDGE BLOCKED</h3><ul><li>Horse Race island now has an invisible out-of-bounds barrier: wander too far during explore or the race and you get a TURN BACK warning and bounce back inside — on foot, on your horse, bots too. No swimming off Race Isle.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.4 — REAL RACECOURSE</h3><ul><li>Horse Race map remade like a real track: dirt oval, inner grass, white rails, 12-stall starting gate, grandstand, finish post, furlong markers, infield pond, stables + paddock.</li></ul></div><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
   '<p><b>Appeals, bot-fill queues, and Teammate\'s own lobby song.</b></p><ul>'+'<li>⚖ <b>Ban appeal in game</b> — banned screen has a real appeal box: write it, status shows <b>PENDING</b>, and Moderation reviews it. Approved = unbanned + a free gift (exclusive <b>Second Chance Wings</b> back bling + 500 XP on a gift claim screen). Denied = stays banned with Moderation\'s message, and you can appeal again</li>'+'<li>⏱ <b>Public matchmaking bot-fill</b> — queue timer counts up while real players join. If the match isn\'t full of real players after <b>30 seconds</b>, you\'ll see <b>“Filling match with bots...”</b> and bots fill the rest to 100, then loading</li>'+'<li>🎵 <b>Teammate\'s own lobby track</b> — the old sampled music is gone. <b>“Cinderhaven Winter”</b> is Teammate\'s original song, composed inside the game: cozy winter pads, piano, snow-bells. One track from loading screen to lobby, no samples</li>'+'<li>— v2.6.2 below —</li></ul><p><b>Crash fixed + new main menu.</b> Your save can never brick the game again, and opening the game feels like a real game now.</p><ul>'+'<li>🛠 <b>Startup crash fixed</b> — old saves from any version now repair themselves on load instead of stopping the game from starting. Account, progress, friends, voice and settings all carry over</li>'+'<li>▶ <b>New main menu</b> — loading screen, internet check, then a big <b>PLAY</b> button. After PLAY you get <b>GO TO LOBBY</b> and <b>SEE WHAT\'S NEW</b> (these patch notes). No more spawning straight into the lobby. Mouse, Enter key and controller all work</li>'+'<li>🔇 <b>Chest sound fixed for real</b> — the Crown Crate hum no longer stutters, loops or clicks: it fades in smoothly only when you are close, stops clean when the crate opens or you walk away, and bot chest opens far away stay silent. Challenge/matchmaking jingles no longer reuse the chest sound either</li>'+'<li>— v2.6.1 below —</li></ul><p><b>Teammate talks now.</b> Voice chat + friends from v2.6, plus Teammate\'s real voice.</p><ul>'+
    '<li>🔊 <b>Teammate has voice chat too</b> — Teammate actually talks to you: invite accepted in the lobby, drop, loot sharing, enemy spotted, knocked / revive, circle rotate, win and lose. <b>Only when your voice chat is on</b> — mic enabled and unmuted. Mic off or muted = Teammate stays quiet (subtitles only, if subtitles are on). He never talks over your push-to-talk, waits his turn between callouts, and stops the second you mute, leave the lobby, or the match ends. Use <b>TEST TEAMMATE VOICE</b> in 🎙 VOICE CHAT to hear him; his volume follows the Voice volume setting</li>'+
    '<li>— v2.6 below —</li></ul><p><b>Voice chat + friends are here.</b> Still no shop, no payments, nothing to buy — everything is earned by playing.</p><ul>'+
@@ -18602,7 +18690,7 @@ function wireUI(){
   '<div class="row"><span>Crosshair size</span><input type="range" id="crossSize" min="12" max="40" value="22"></div>'+
   '<div class="row"><span>Fullscreen</span><button class="btn blue small" id="fsBtn">FULLSCREEN</button></div>'+
   '<div class="row"><span>Account</span><span id="acctInfo">Guest</span></div>'+
-  '<div class="row"><span>Change username</span><span><input id="nameChange" maxlength="16" style="font-family:Arial,sans-serif;font-weight:bold;padding:9px;background:#10162e;color:#fff;border:2px solid rgba(255,255,255,.4);width:150px"> <button class="btn blue small" id="nameChangeBtn">SAVE</button></span></div>'+
+  '<div class="row"><span>Change username</span><span><input id="nameChange" maxlength="20" style="font-family:Arial,sans-serif;font-weight:bold;padding:9px;background:#10162e;color:#fff;border:2px solid rgba(255,255,255,.4);width:150px"> <button class="btn blue small" id="nameChangeBtn">SAVE</button></span></div>'+
   '<div class="row"><span>Switch account</span><button class="btn ghost small" id="logoutBtn">LOG OUT</button></div>'+
   '<div class="row"><span>Reset settings</span><button class="btn ghost small" id="resetSettingsBtn">RESET</button></div>'+
   '<p style="margin-top:10px">Controls: WASD move • Mouse look • Shift sprint • Space jump / jump from the Jetcar / skywing<br>'+
@@ -18634,7 +18722,7 @@ function wireUI(){
  $("settingsBtn").addEventListener("click",refreshAcctInfo);
  $("nameChangeBtn").addEventListener("click",function(){
   var n=validUsername($("nameChange").value);
-  if(!n){toast("Username needs 3–16 characters",2600);shakeBadName($("nameChange"));return}
+  if(!n){toast("Username needs 3–20 characters",2600);shakeBadName($("nameChange"));return}
   var chk=checkUsername(n,{allowOwn:true});
   if(!chk.ok){
    toast(chk.reason==="taken"?TAKEN_NAME_MSG:BAD_NAME_MSG,4200);
@@ -19594,7 +19682,7 @@ function update(dt){
    emote:e.emoteT>0,emoteKind:e.emoteKind,emoteAge:e.emoteAge||0,recoil:Math.max(0,e.recoilT||0),
    crouch:e.isPlayer?(input.crouchAmt||0):(e.crouchAmt||0),
    knockT:e.knocked?(e.knockT=(e.knockT||0)+dt):0,
-   riding:e.riding?e.riding.speed:0,
+   riding:e.riding?Math.max(.01,e.riding.speed):0,
    swing:e.swingT>0?e.swingT:null})}catch(animErr){
    if(window.console)console.warn("[anim] recovered",e.name,animErr&&animErr.message)}
   /* nameplate + health bar when close enough to read */
@@ -22511,7 +22599,7 @@ function buildFriendsVoice(){
   '<button class="frTab" data-tab="add">ADD</button>'+
   '<button class="frTab" data-tab="requests">REQUESTS<span id="frReqBadge"></span></button>'+
   '<button class="frTab" data-tab="recent">RECENT</button></div>'+
-  '<input id="friendSearch" maxlength="24" placeholder="Search username…" autocomplete="off" style="display:none">'+
+  '<input id="friendSearch" maxlength="20" placeholder="Search username…" autocomplete="off" style="display:none">'+
   '<div id="friendsBody"></div>'+
   '<p class="voiceNote" style="margin-top:12px">Friends belong to the '+
   'signed-in account only — logout clears Teammate, party and friends, and '+
@@ -25599,7 +25687,14 @@ function setFriendsCollapsed(collapsed){
   if(!raw)return;
   var sess=null;
   try{sess=JSON.parse(raw)}catch(e){}
-  if(!sess||!sess.token)return;
+  if(!sess||!sess.token){
+   /* live link + existing local account = migrate it automatically */
+   if(window.__migrateLocalAccountToServer)
+    window.__serverSessionReady=window.__migrateLocalAccountToServer()
+     .then(function(){refreshAccountLabels();return null})
+     .catch(function(){return null});
+   return;
+  }
   window.__serverSessionReady=fetch("/api/me",{
    headers:{Authorization:"Bearer "+sess.token}})
    .then(function(r){
@@ -25610,6 +25705,11 @@ function setFriendsCollapsed(collapsed){
     if(res.status===401&&data&&data.error){
      window.__hasGameServer=true; /* server there, session expired */
      try{localStorage.removeItem("cr-server-session")}catch(e){}
+     /* server wiped/restarted: recreate Marke's existing account
+        on the server from his local save, automatically */
+     if(window.__migrateLocalAccountToServer)
+      return window.__migrateLocalAccountToServer()
+       .then(function(){refreshAccountLabels();return null});
      refreshAccountLabels();return null;
     }
     if(!res.ok||!data||!data.account){
@@ -25666,7 +25766,7 @@ function setFriendsCollapsed(collapsed){
    - Lobby/match emotes play ONCE and stop (no forever loop)
    - Horse Race rebuilt: separate hidden Race Isle (built only
      for that LTM, far beyond view/fog/map), 12 racers, 60s
-     explore, grid, 5..GO!, 4 laps, placement XP, 10 straight
+     explore, grid, 5..GO!, 4 laps, placement XP, 3 straight
      wins in one session unlocks the Horse Costume skin.
      No guns / health / minimap / inventory in the race.
    - Haven Jetcar: random battle-bus style routes (random
@@ -25771,15 +25871,16 @@ window.__displayName=displayName29;
  document.body.appendChild(cb);
 })();
 
-/* ---------- Horse Costume skin (10 straight race wins) ---------- */
+/* ---------- Horse Costume skin (3 straight race wins) ---------- */
+var HORSE_STREAK_GOAL=3;
 var HORSE_SKIN_NAME="Horse Costume";
 if(!UNLOCK_SKINS.some(function(s){return s.name===HORSE_SKIN_NAME})){
  UNLOCK_SKINS.push({name:HORSE_SKIN_NAME,build:"m",
   top:0x8a5a36,vest:0x6d4526,pants:0x7a4e2e,skin:0xd9a06b,
   hair:0x3a2818,accent:0xffc21c,scarf:null,style:"horsecostume",
   boots:0x2b2118,sleeve:"long",pattern:"plain",
-  unlock:{type:"horserace10",
-   label:"Win 10 Horse Races in a row (same session)"}});
+  unlock:{type:"horserace3",
+   label:"Win 3 Horse Races in a row (same session/server)"}});
 }
 var raceWinStreak29=0; /* same-session streak, resets on a non-win */
 function horseCostumeUnlocked(){
@@ -25792,7 +25893,7 @@ function grantHorseCostume(){
  G.prog.unlocked.push("skin:"+HORSE_SKIN_NAME);saveGame();
  SFX.champion();
  banner("🐴 HORSE COSTUME UNLOCKED!",
-  "10 Horse Race wins in a row — equip it in the Skin Locker",5600);
+  "3 Horse Race wins in a row — equip it in the Skin Locker",5600);
  toast("🐴 Horse Costume skin unlocked forever — Skin Locker!",6200);
  return true;
 }
@@ -25852,35 +25953,16 @@ var _makeHorse29=makeHorse;
 makeHorse=function(color){
  var h=_makeHorse29(color),g=h.group;
  try{
-  var bodyM=mat(color,.85),darkM=mat(0x2b2118,.9),
-      cream=mat(0xe8d8b8,.9);
-  var chest=sph(g,.46,bodyM,0,1.55,.95);chest.scale.set(.92,1,1);
-  var rump=sph(g,.47,bodyM,0,1.58,-.95);rump.scale.set(.94,1,1);
-  var belly=sph(g,.44,bodyM,0,1.38,0);belly.scale.set(.9,.82,2.1);
-  var muzzle=box(g,.34,.36,.42,cream,0,2.72,2.02);
-  [-1,1].forEach(function(sd){
-   sph(g,.04,darkM,sd*.1,2.66,2.24).castShadow=false; /* nostrils */
-   var eye=sph(g,.055,mat(0x1c1410,.35),sd*.23,3.0,1.72);
-   eye.castShadow=false;
-   sph(g,.02,mat(0xffffff,.3),sd*.26,3.04,1.76).castShadow=false;
-   /* bridle straps */
-   box(g,.05,.5,.05,darkM,sd*.24,2.82,1.86,0,false);
-  });
-  box(g,.46,.08,.5,darkM,0,2.62,1.95,0,false); /* noseband */
-  for(var mi=0;mi<5;mi++){ /* mane segments along the neck */
-   var tuft=box(g,.14,.42,.3,darkM,0,2.95-mi*.24,.98-mi*.13);
-   tuft.rotation.x=-.55;
-  }
-  var tail2=cap(g,.09,.85,darkM,0,1.45,-1.32);tail2.rotation.x=.45;
-  /* saddle blanket under the saddle, coloured per horse */
+  /* v3.0.7: ONLY side blanket panels here. The old overlay added a
+     second fixed muzzle/eyes/mane/tail/bridle over the animated
+     neck/head, so parts detached whenever the horse bobbed/grazed.
+     Base horse already has all of those, correctly parented. */
   var blanketCols=[0xc23b3b,0x2e6b9a,0x2e8a5a,0x6b4a9a,0xd97a2e];
   var bc=blanketCols[Math.abs(color)%blanketCols.length];
-  box(g,1.0,.1,1.3,mat(bc,.9),0,1.98,-.1,0,false);
-  box(g,1.02,.34,1.32,mat(bc,.9),0,1.82,-.1,0,false);
-  /* knee joints + fetlocks on every leg */
-  h.legs.forEach(function(hip){
-   sph(hip,.15,bodyM,0,-.62,0).scale.set(.9,1,.9);
-   box(hip,.2,.3,.24,bodyM,0,-1.02,-.02);
+  [-1,1].forEach(function(sd){
+   var panel=box(g,.06,.42,1.18,mat(bc,.92),sd*.53,1.82,-.12,0,false);
+   panel.rotation.z=sd*.06;
+   box(g,.065,.08,1.2,mat(0xf4ead8,.9),sd*.535,1.63,-.12,0,false);
   });
  }catch(e){}
  return h;
@@ -25892,7 +25974,7 @@ animateChar=function(ch,speed,t,aiming,knocked,opts){
  _animateChar29(ch,speed,t,aiming,knocked,opts);
  try{
   if(opts&&opts.riding){
-   ch.legL.rotation.z=.42;ch.legR.rotation.z=-.42;
+   ch.legL.rotation.z=.46;ch.legR.rotation.z=-.46;
    ch.body.rotation.x+=clamp(opts.riding/17.5,0,1)*.1;
   }else{
    ch.legL.rotation.z*=.8;ch.legR.rotation.z*=.8;
@@ -26483,9 +26565,10 @@ function decorateRaceTrack30(g,gy){
  /* inner grass ellipse + mowing stripes */
  var inner=new THREE.Mesh(new THREE.CircleGeometry(1,48),mat(eventActive()?0xe8f0f2:0x4e9440,.95));
  inner.rotation.x=-Math.PI/2;inner.scale.set(RACE_A-RACE_W/2-1,RACE_B-RACE_W/2-1,1);
- inner.position.set(C.x,gy+.045,C.z);inner.receiveShadow=true;g.add(inner);
+ inner.position.set(C.x,gy+.1,C.z);inner.receiveShadow=true;g.add(inner);
  for(var ms=-4;ms<=4;ms++){
-  var stripe=box(g,(RACE_A-RACE_W/2)*1.55,.02,7,ms%2?0x57a047:0x478a3a,C.x,gy+.055,C.z+ms*15,0,false);
+  var stripeW=(RACE_A-RACE_W/2)*2*Math.sqrt(Math.max(.08,1-Math.pow((ms*15)/(RACE_B-RACE_W/2),2)))*.96;
+  var stripe=box(g,stripeW,.025,7,ms%2?0x57a047:0x478a3a,C.x,gy+.13,C.z+ms*15,0,false);
   stripe.receiveShadow=true;
  }
  /* dirt harrow lines */
@@ -26493,7 +26576,7 @@ function decorateRaceTrack30(g,gy){
   var seg=96,verts=[],idx=[];
   for(var i=0;i<=seg;i++){var th=i/seg*Math.PI*2;
    var a=racePoint29(th,lane-.18),b=racePoint29(th,lane+.18);
-   verts.push(a.x,gy+.085,a.z,b.x,gy+.085,b.z);
+   verts.push(a.x,gy+.16,a.z,b.x,gy+.16,b.z);
    if(i<seg){var k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2)}}
   var geo=new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
@@ -26536,7 +26619,7 @@ function decorateRaceTrack30(g,gy){
  /* infield pond + dock + reeds */
  var pond=new THREE.Mesh(new THREE.CircleGeometry(17,32),waterMaterial(0x1a5a7a,0x4da3c4));
  pond.rotation.x=-Math.PI/2;pond.scale.set(1.45,1,1);
- pond.position.set(C.x-58,gy+.09,C.z+34);g.add(pond);
+ pond.position.set(C.x-58,gy+.16,C.z+34);g.add(pond);
  box(g,12,.35,2.6,0x8a5a36,C.x-58,gy+.35,C.z+18);
  for(var rd=0;rd<14;rd++){
   var ra=rd/14*Math.PI*2;
@@ -26546,7 +26629,7 @@ function decorateRaceTrack30(g,gy){
  pondSign.position.set(C.x-58,gy+3.4,C.z+34);g.add(pondSign);
  /* paddock walking ring + fence + hay/troughs near stables */
  var ring=new THREE.Mesh(new THREE.RingGeometry(13,16.5,36),mat(0xc9b184,.97));
- ring.rotation.x=-Math.PI/2;ring.position.set(C.x+52,gy+.06,C.z-28);ring.receiveShadow=true;g.add(ring);
+ ring.rotation.x=-Math.PI/2;ring.position.set(C.x+52,gy+.14,C.z-28);ring.receiveShadow=true;g.add(ring);
  for(var pf=0;pf<20;pf++){
   var pa=pf/20*Math.PI*2,px=C.x+52+Math.cos(pa)*16.5,pz=C.z-28+Math.sin(pa)*16.5;
   box(g,.18,1.15,.18,0xf4f0e6,px,gy+.57,pz,0,false);
@@ -26609,17 +26692,17 @@ function buildRaceIsle29(){
    new THREE.Float32BufferAttribute(verts,3));
   geo.setIndex(idx);geo.computeVertexNormals();return geo;
  }
- var track=new THREE.Mesh(ringGeo(-RACE_W/2,RACE_W/2,gy+.07),
+ var track=new THREE.Mesh(ringGeo(-RACE_W/2,RACE_W/2,gy+.12),
   detailMat(0xb08954,"ground",.97));
  track.receiveShadow=true;g.add(track);
  [-RACE_W/2,RACE_W/2].forEach(function(lane){
-  var edge=new THREE.Mesh(ringGeo(lane-.45,lane+.45,gy+.1),
+  var edge=new THREE.Mesh(ringGeo(lane-.45,lane+.45,gy+.18),
    mat(0xf4f0e6,.9));
   edge.receiveShadow=true;g.add(edge);
  });
  for(var di=0;di<48;di++){
   var dth=di/48*Math.PI*2,dp=racePoint29(dth,0);
-  var dash=box(g,.5,.05,3.2,0xfff2d8,dp.x,gy+.11,dp.z,0,false);
+  var dash=box(g,.5,.05,3.2,0xfff2d8,dp.x,gy+.2,dp.z,0,false);
   dash.rotation.y=Math.atan2(-Math.sin(dth)*RACE_A,
    Math.cos(dth)*RACE_B)+Math.PI/2;
  }
@@ -26627,8 +26710,8 @@ function buildRaceIsle29(){
  var sp=racePoint29(RACE_START,0);
  for(var sx=0;sx<8;sx++)for(var sz=0;sz<2;sz++){
   var lp=racePoint29(RACE_START,-RACE_W/2+1.7+sx*3.25);
-  var sq=box(g,3.1,.06,1.7,(sx+sz)%2?0x1c1f24:0xffffff,
-   lp.x+(sz?1.8:-1.8)*0,gy+.12,lp.z+(sz?1.8:-1.8),0,false);
+  var sq=box(g,1.7,.07,3.1,(sx+sz)%2?0x1c1f24:0xffffff,
+   lp.x+(sz?1.75:-1.75),gy+.22,lp.z,0,false);
  }
  var gantry=new THREE.Group();g.add(gantry);
  [-1,1].forEach(function(sd){
@@ -26662,10 +26745,11 @@ function buildRaceIsle29(){
    rail.rotation.y=Math.atan2(fp2.x-fp.x,fp2.z-fp.z);
    var rail2=box(g,.1,.13,len,0xf4f0e6,mx,gy+.55,mz,0,false);
    rail2.rotation.y=rail.rotation.y;
-   var cc=Math.abs(Math.cos(rail.rotation.y)),
-       ss=Math.abs(Math.sin(rail.rotation.y));
-   addCollider(mx,mz,(.4*cc+len*ss)/2,(.4*ss+len*cc)/2,
-    gy+1.15,gy-.2);
+   for(var rc=0;rc<3;rc++){
+    var rt=(rc+.5)/3;
+    addCollider(fp.x+(fp2.x-fp.x)*rt,fp.z+(fp2.z-fp.z)*rt,
+     .55,.55,gy+1.15,gy-.2);
+   }
   }
  });
  /* checkpoint arches at the quarters */
@@ -26683,7 +26767,7 @@ function buildRaceIsle29(){
  /* infield: paddock, stables, grandstand, village, trees */
  var pad=new THREE.Mesh(new THREE.CircleGeometry(58,30),
   mat(0xc9b184,.97));
- pad.rotation.x=-Math.PI/2;pad.position.set(C.x,gy+.05,C.z+6);
+ pad.rotation.x=-Math.PI/2;pad.position.set(C.x,gy+.08,C.z+6);
  pad.receiveShadow=true;g.add(pad);
  for(var si=0;si<6;si++){ /* stable stalls */
   var stx=C.x-42+si*9,stz=C.z-34;
@@ -26787,7 +26871,7 @@ buildPOIsGen=function*(){
    12 racers on Race Isle. 60s explore, everyone to their grid
    spot, 5-4-3-2-1-GO!, 4 laps, placement XP:
    1st 400, 2nd 380 (-5%), 3rd 360 (-10%), 4th-12th 4 (1%).
-   10 wins in a row in the same session = Horse Costume skin. */
+   3 wins in a row in the same session/server = Horse Costume skin. */
 function raceXpForPlace29(place){
  return place===1?400:place===2?380:place===3?360:4;
 }
@@ -26936,7 +27020,7 @@ function finishRace29(){
  m.raceTime=r.goAt?(performance.now()-r.goAt)/1000:0;
  if(place===1){
   raceWinStreak29++;
-  if(raceWinStreak29>=10)grantHorseCostume();
+  if(raceWinStreak29>=HORSE_STREAK_GOAL)grantHorseCostume();
  }else raceWinStreak29=0;
  m.raceStreak=raceWinStreak29;
  setRaceLights29(5,0x37e05a);
@@ -26999,7 +27083,7 @@ function updateHorseRace29(){
    "Mount a horse at the stables, ride the track, check the "+
    "grandstand. Everyone goes to their grid spot at 0:00."+
    (raceWinStreak29>0?"<br>🔥 Win streak: "+raceWinStreak29+
-    "/10 for the Horse Costume skin":"");
+    "/"+HORSE_STREAK_GOAL+" for the Horse Costume skin":"");
   stand.textContent="";
   if(left<=0)placeOnGrid29();
  }else if(r.phase==="countdown"){
@@ -27083,7 +27167,7 @@ function updateHorseRace29(){
   sub.innerHTML="Time "+fmtTime(raceT)+
    " • 1st 400 XP • 2nd 380 • 3rd 360 • 4th+ 4 XP"+
    (raceWinStreak29>0?"<br>🔥 Win streak "+raceWinStreak29+
-    "/10 — win for the Horse Costume":"")+
+    "/"+HORSE_STREAK_GOAL+" — win for the Horse Costume":"")+
    "<br>Shift gallop • Space jump • T back on track";
   var st=raceStandings29().slice(0,5);
   stand.innerHTML=st.map(function(e,i){
@@ -27233,9 +27317,9 @@ fillEndScreen=function(won,final){
     place===3?" (10% less than 1st)":" (1% of 1st)")+
    " — Level "+G.stats.level+"<br>"+
    (m.raceStreak>0?"🔥 Horse Race win streak: "+m.raceStreak+
-    "/10"+(m.raceStreak>=10?
+    "/"+HORSE_STREAK_GOAL+(m.raceStreak>=HORSE_STREAK_GOAL?
      " — 🐴 Horse Costume unlocked!":
-     " — win "+(10-m.raceStreak)+" more in a row for the "+
+     " — win "+(HORSE_STREAK_GOAL-m.raceStreak)+" more in a row for the "+
      "Horse Costume skin")+"<br>":"")+
    "<span style='font-size:14px;line-height:1.5'>"+rows+"</span>";
  }
@@ -27273,7 +27357,7 @@ enterLobby=function(){
  var hh=document.querySelector("#ltmHorse p");
  if(hh)hh.innerHTML="12 racers on hidden Race Isle.<br>"+
   "60s explore, 5…GO!, 4 laps. 1st = 400 XP. "+
-  "10 straight wins = Horse Costume skin.";
+  "3 straight wins = Horse Costume skin.";
  var news=document.querySelector("#newsPanel .card");
  if(news&&!$("patchV290")){
   var h2=news.querySelector("h2");
@@ -27289,7 +27373,7 @@ enterLobby=function(){
    "their grid spot, 5-4-3-2-1-GO!, 4 laps. No guns, no "+
    "health bar, no minimap, no inventory</li>"+
    "<li>🏁 <b>Race XP</b> — 1st 400 XP, 2nd 380 (5% less), "+
-   "3rd 360 (10% less), 4th–12th 4 XP (1%). Win <b>10 races "+
+   "3rd 360 (10% less), 4th–12th 4 XP (1%). Win <b>3 races "+
    "in a row</b> in the same session to unlock the free "+
    "<b>Horse Costume</b> skin forever</li>"+
    "<li>🚗 <b>Haven Jetcar routes</b> — random heading and "+
@@ -27319,7 +27403,7 @@ enterLobby=function(){
   var li=document.createElement("li");li.id="howV290";
   li.innerHTML="<b>v2.9:</b> <b>Horse Race</b> is a real race "+
    "on hidden Race Isle — 12 racers, 60s explore, grid start, "+
-   "5…GO!, 4 laps, placement XP, and 10 straight wins unlock "+
+   "5…GO!, 4 laps, placement XP, and 3 straight wins unlock "+
    "the Horse Costume skin. <b>Burger Town Only</b>: Jetcar "+
    "straight to Burger Town, free pistol, 60s loot, then "+
    "fight. The <b>Jetcar</b> takes a random route every match. "+
@@ -27336,7 +27420,8 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
  burgerLootActive:burgerLootActive,
  getStreak:function(){return raceWinStreak29},
  setStreak:function(n){raceWinStreak29=n},
- RACE_C:RACE_C,RACE_BARRIER_R:RACE_BARRIER_R};
+ RACE_C:RACE_C,RACE_BARRIER_R:RACE_BARRIER_R,
+  HORSE_STREAK_GOAL:HORSE_STREAK_GOAL};
 </script>
 
 <script>
@@ -29970,21 +30055,21 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
    var costume29=allSkins().find(function(sk){
     return sk.name==="Horse Costume"});
    assert("v2.9 Horse Costume skin in locker, streak-gated",
-    !!costume29&&costume29.unlock.type==="horserace10");
-   /* finish 1st on a 9-win streak -> costume unlocks */
+    !!costume29&&costume29.unlock.type==="horserace3");
+   /* finish 1st on a 2-win streak -> costume unlocks at 3 */
    ensureProgPeriods();
    var hadCostume=G.prog.unlocked.indexOf(
     "skin:Horse Costume")>=0;
    if(hadCostume)G.prog.unlocked.splice(G.prog.unlocked.indexOf(
     "skin:Horse Costume"),1);
-   v29.setStreak(9);
+   v29.setStreak(2);
    raceM.player.raceProg=Math.PI*8+.2;
    v29.updateRace();
    raceM.race.playerDoneAt=performance.now()-5000;
    v29.updateRace();
-   assert("v2.9 race finish 1st: 400 XP, streak 10, costume",
+   assert("v3.0.7 race finish 1st: 400 XP, streak 3, costume",
     raceM.racePlace===1&&raceM.raceXp===400&&
-    v29.getStreak()===10&&
+    v29.getStreak()===3&&
     G.prog.unlocked.indexOf("skin:Horse Costume")>=0&&
     document.getElementById("endStats").textContent
      .indexOf("HORSE RACE")>=0,

@@ -44,6 +44,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('register B', b.status === 200);
     const login = await api('/api/login', { username: 'MarkeTest', pin: '1234' });
     check('login A', login.status === 200);
+    const long20 = await api('/api/register', { username: 'TwentyCharacterName1', pin: '1234' });
+    check('20-char username allowed', long20.status === 200 && long20.body.account.username.length === 20);
+    const long21 = await api('/api/register', { username: 'TwentyOneCharacterNm1', pin: '1234' });
+    check('21-char username rejected with message', long21.status === 400 && /3–20 characters/.test(long21.body.error || ''));
+    const longSearch = await fetch(BASE + '/api/friends/search?q=TwentyCharacterName1', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
+    check('friend search finds 20-char name', longSearch.results.some(x=>x.username==='TwentyCharacterName1'));
 
     const ja = await api('/api/join', { room: 'LOBBY' }, a.body.token);
     const jb = await api('/api/join', { room: 'LOBBY' }, b.body.token);
@@ -90,7 +96,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const adm = await api('/api/admin/login', { role: 'Owner', pin: '1111', adminKey: 'test-key' });
     check('owner admin login', adm.status === 200 && !!adm.body.adminToken);
     const ov = await api('/api/admin/overview', null, adm.body.adminToken);
-    check('HQ auto accounts=2', ov.body.accounts.length === 2);
+    check('HQ accounts = 3 players + 50 bots', ov.body.accounts.length === 53 && ov.body.playerAccounts.length === 3 && ov.body.botAccounts.length === 50 && ov.body.counts.players === 3 && ov.body.counts.bots === 50);
+    check('HQ bots marked BOT with level/status', ov.body.botAccounts.every(a => a.isBot && a.kind === 'bot' && a.level >= 1 && /Bot|live match/.test(a.status)));
+    check('HQ persistence info present', !!ov.body.persistence && !!ov.body.server.startedAt);
+    const health = await api('/health');
+    check('health player/bot/total counts', health.body.accounts === 3 && health.body.playerAccounts === 3 && health.body.botAccounts === 50 && health.body.totalAccounts === 53);
+    const botNameReg = await api('/api/register', { username: 'EmberFox', pin: '1234' });
+    check('bot username reserved (taken)', botNameReg.status === 409 && botNameReg.body.error === 'Username taken.');
     check('HQ auto report+appeal', ov.body.reports.length === 1 && ov.body.appeals.length === 1);
     check('HQ profile detail+evidence', ov.body.accounts[0].friendsList !== undefined && ov.body.accounts[0].history !== undefined && ov.body.reports[0].evidence.note === 'evidence-test' && ov.body.matches !== undefined);
 
@@ -153,6 +165,27 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ovStaff = await api('/api/admin/overview', null, adm.body.adminToken);
     check('staff actions audit-logged', ovStaff.body.audit.some(x => x.action === 'staff-create') &&
       ovStaff.body.audit.some(x => x.action === 'staff-delete'));
+
+    // backup export/import + bot moderation
+    const bk = await api('/api/admin/backup/export', {}, adm.body.adminToken);
+    check('owner exports backup with accounts', bk.status === 200 && bk.body.backup.kind === 'circle-royale-backup' && !!bk.body.backup.accounts.marketest);
+    check('employee cannot export backup', (await api('/api/admin/backup/export', {}, mgrTok)).status === 403);
+    check('manager cannot import backup', (await api('/api/admin/backup/import', { backup: bk.body.backup }, mgrTok)).status === 403);
+    const botBan = await api('/api/admin/ban', { username: 'EmberFox', banned: true, reason: 'bot test' }, adm.body.adminToken);
+    check('bot ban works in HQ', botBan.status === 200 && botBan.body.account.isBot && botBan.body.account.banned);
+    const ovBot = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('banned bot shows in HQ roster', ovBot.body.botAccounts.find(a => a.username === 'EmberFox').banned === true);
+    await api('/api/admin/ban', { username: 'EmberFox', banned: false }, adm.body.adminToken);
+    const imp = await api('/api/admin/backup/import', { backup: bk.body.backup }, adm.body.adminToken);
+    check('owner imports backup, counts restored', imp.status === 200 && imp.body.counts.players === 3 && imp.body.counts.bots === 50);
+    const loginAfterImport = await api('/api/login', { username: 'MarkeTest', pin: '1234' });
+    check('restored account can login with same PIN', loginAfterImport.status === 200);
+    // sessions were cleared by import; re-login admin + B for later checks
+    const adm2 = await api('/api/admin/login', { role: 'Owner', pin: '1111', adminKey: 'test-key' });
+    adm.body.adminToken = adm2.body.adminToken;
+    const reloginB2 = await api('/api/login', { username: 'TeammateTest', pin: '5678' });
+    relogin.body.token = reloginB2.body.token;
+    login.body.token = loginAfterImport.body.token; // import cleared old sessions
 
     // v2.8 account separation: logout kills the session for real,
     // the other account is untouched, re-login is a fresh session
