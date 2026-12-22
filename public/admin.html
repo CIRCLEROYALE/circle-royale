@@ -35,13 +35,13 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
  <input id="email" type="email" placeholder="Staff email">
  <input id="code" placeholder="Code Marke' sent you">
  <button onclick="loginStaff()">Staff Sign In</button>
- <div class="err" id="loginErr"></div>
+ <div class="warn" id="restartBanner"></div><div class="err" id="loginErr"></div>
 </div>
 <div id="dash" class="hidden">
  <div class="card"><span id="who"></span>
   <button class="ghost" onclick="refresh()">↻ Refresh</button>
   <button class="ghost" onclick="signOut()">Sign Out</button>
-  <span id="updated"></span><div class="warn" id="persistWarn"></div></div>
+  <span id="updated"></span><div id="autoSaveStatus"></div><div class="warn" id="persistWarn"></div></div>
  <div class="grid">
   <div class="card stat"><b id="cPlayers">–</b>Real players</div>
   <div class="card stat"><b id="cBots">–</b>Bots</div>
@@ -70,8 +70,11 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
  <div class="card hidden" id="tab-matches"></div>
  <div class="card hidden" id="tab-staff"></div>
  <div class="card hidden" id="tab-backup">
-  <p>Free-host restarts can wipe server accounts. Export a backup regularly; import restores accounts/reports/staff. <b>Never post the backup file publicly.</b></p>
-  <button onclick="exportBackup()">Export Backup</button>
+  <p>🛡 <b>Auto-save is ON:</b> while HQ is open signed in as Owner/Admin, everyone's data (real accounts, reports, appeals, staff, bot records) auto-saves to this browser every minute. If the free server restarts and wipes accounts, HQ detects it — sign in as <b>Owner</b> and it auto-imports the saved data back, keeping any brand-new accounts too. Nobody loses anything. <b>Never post a backup file publicly</b> — it contains account data.</p>
+  <div id="autoSaveStatus2"></div>
+  <button onclick="saveAutoBackup(true)">Auto-Save Now</button>
+  <button class="ghost" onclick="exportBackup()">Download Backup File</button>
+  <button class="ghost" onclick="restoreAutoBackup(true)">Restore Auto-Save Now (Owner)</button>
   <input type="file" id="importFile" accept=".json,application/json">
   <button class="danger" onclick="importBackup()">Import Backup (Owner)</button>
   <div id="backupMsg"></div>
@@ -83,7 +86,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const qn=s=>esc(s).replace(/'/g,"\\'");
-let token=null,me=null,data=null,timer=null;
+let token=null,me=null,data=null,timer=null,autoTimer=null,restoring=false;
+const AUTO_KEY="cr-hq-autobackup";
+const hqReady=()=>/^hq-html-/.test(window.__hqVersion||"");
 if(location.protocol.startsWith("http"))$("server").value=location.origin;
 try{const s=localStorage.getItem("cr-hq-server");if(s&&location.protocol==="file:")$("server").value=s}catch(e){}
 const base=()=>$("server").value.trim().replace(/\/+$/,"");
@@ -99,9 +104,11 @@ async function checkServer(){
   try{localStorage.setItem("cr-hq-server",base())}catch(e){}
   try{
     const r=await fetch(base()+"/health");const d=await r.json();
+    window.__hqVersion=d.hqVersion||"";
     $("serverMsg").innerHTML=d.ok
-      ?'<span class="ok">✓ Server up — HQ '+(d.adminCors?"ready":"NOT updated yet (push latest game zip to GitHub)")
-       +" · "+(d.playerAccounts??d.accounts??0)+" real players + "+(d.botAccounts??0)+" bots</span>"
+      ?'<span class="ok">✓ Server up — HQ ready · '+(d.playerAccounts??d.accounts??0)
+       +" real players + "+(d.botAccounts??50)+" bots · "+(d.online??0)+" online</span>"
+       +(/^hq-html-/.test(d.hqVersion||"")?"":'<br><span class="warn">Current live server mode: accounts/reports/appeals/staff/live matches work from this file. Bot list is read-only and backup import needs a future server update — no GitHub needed to use HQ.</span>')
       :'<span class="err">Server answered but not healthy.</span>';
   }catch(e){$("serverMsg").innerHTML='<span class="err">Could not reach server — wait for it to wake, check the URL, try again.</span>'}
 }
@@ -112,12 +119,14 @@ async function doLogin(body){
     token=d.adminToken;me=d.admin;
     $("loginCard").classList.add("hidden");$("dash").classList.remove("hidden");
     $("who").textContent="Signed in: "+me.name+" ("+me.role+")";
-    await refresh();clearInterval(timer);timer=setInterval(refresh,5000);
-  }catch(e){$("loginErr").textContent=e.message}
+    await refresh();clearInterval(timer);timer=setInterval(refresh,3000);
+    try{sessionStorage.setItem("cr-hq-token",token);sessionStorage.setItem("cr-hq-me",JSON.stringify(me))}catch(e){}
+    await maybeAutoRestore();startAutoSave();
+  }catch(e){$("loginErr").textContent=/admin key/i.test(e.message)?"Wrong admin key — use the ADMIN_KEY set in Render (not your PIN).":/pin/i.test(e.message)?"Wrong PIN for that role — Owner and Admin PINs are different.":/staff|code|email/i.test(e.message)?e.message+" — check staff email + CR code exactly.":e.message}
 }
 const loginOwner=()=>doLogin({role:$("role").value,pin:$("pin").value.trim(),adminKey:$("key").value});
 const loginStaff=()=>doLogin({email:$("email").value.trim(),code:$("code").value.trim()});
-function signOut(){token=null;me=null;data=null;clearInterval(timer);
+function signOut(){token=null;me=null;data=null;clearInterval(timer);clearInterval(autoTimer);try{sessionStorage.removeItem("cr-hq-token");sessionStorage.removeItem("cr-hq-me")}catch(e){}
   $("dash").classList.add("hidden");$("loginCard").classList.remove("hidden");$("loginErr").textContent=""}
 function tab(name,btn){
   document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b===btn));
@@ -125,10 +134,30 @@ function tab(name,btn){
     .forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==name));
 }
 const can=p=>me&&(me.permissions||[]).includes(p);
+
+const BOT_ROSTER=['EmberFox','QuietQuinn','CopperCat','NightOwl99','PineRunner','MirrorMara','CrownChaser','HarvestHank','SeaglassSue','IronIvy','MapleMoss','RidgeRex','CinderCleo','KestrelVale','VelvetVic','CopperCoyote','AmberAnt','FrostFern','OnyxOtter','JuniperJay','SableSam','TopazTess','WillowWren','CobaltCole','HazelHawk','RowanRue','FlintFaye','GarnetGus','IndigoIris','JasperJolt','KarmaKite','LumenLou','MagmaMia','NomadNina','OpalOmar','PepperPaz','QuartzQuill','RavenRook','SierraSol','TalonTara','UmberUgo','VaporVera','WickWanda','XenonXan','YarrowYara','ZephyrZed','BrambleBen','CloverCai','DuneDara','EchoElio'];
+function normalizeOverview(d){
+  d.accounts=d.accounts||[];d.reports=d.reports||[];d.appeals=d.appeals||[];
+  d.matches=(d.matches||d.liveMatches||[]).map(m=>({id:m.id||m.matchId||"match",mode:m.mode||"solo",label:m.label||m.mode||"Match",phase:m.phase||"live",real:m.real??m.realCount??(m.players||[]).length,bots:m.bots??m.botCount??0,players:(m.players||[]).map(pl=>typeof pl==="string"?{username:pl,hp:"—",elims:0,status:"In match"}:pl)}));d.staff=d.staff||[];d.audit=d.audit||[];
+  const inMatch=new Set();
+  d.matches.forEach(m=>{(m.botNames||[]).forEach(n=>inMatch.add(n));
+    (m.players||[]).forEach(pl=>{pl.status=pl.status||(pl.alive?(pl.knocked?"Knocked":"Alive"):"Eliminated")})});
+  let players=d.accounts.filter(a=>!a.isBot&&a.kind!=="bot");
+  let bots=d.accounts.filter(a=>a.isBot||a.kind==="bot");
+  d.legacyBots=!bots.length;
+  if(d.legacyBots)bots=BOT_ROSTER.map(username=>({username,isBot:true,kind:"bot",level:"—",wins:"—",elims:"—",xp:0,matches:0,warnings:0,online:inMatch.has(username),status:inMatch.has(username)?"In live match":"Bot (match fill)",readOnly:true}));
+  players.forEach(a=>{a.kind="player";a.isBot=false;a.status=a.status||(a.banned?"Banned":a.online?"Online":"Offline")});
+  bots.forEach(a=>{a.kind="bot";a.isBot=true;a.status=a.status||(a.banned?"Banned":a.online?"In live match":"Bot (match fill)")});
+  d.accounts=[...players,...bots];
+  const onlineCount=Array.isArray(d.online)?d.online.length:(d.counts&&d.counts.online)||players.filter(a=>a.online).length;
+  d.counts={players:players.length,bots:bots.length,online:onlineCount};
+  if(!d.persistence)d.persistence={warning:"Free server restarts can wipe real accounts. Export a snapshot from Backup tab; restoring needs a future server update."};
+  return d;
+}
 async function refresh(){
   if(!token)return;
   try{
-    data=await api("/api/admin/overview");
+    data=normalizeOverview(await api("/api/admin/overview"));
     $("cPlayers").textContent=data.counts.players;$("cBots").textContent=data.counts.bots;
     $("cOnline").textContent=data.counts.online;
     $("cReports").textContent=data.reports.filter(r=>r.status==="open"||!r.status).length;
@@ -137,24 +166,103 @@ async function refresh(){
     $("persistWarn").textContent=data.persistence&&data.persistence.warning?"⚠ "+data.persistence.warning:"";
     $("updated").textContent="updated "+new Date().toLocaleTimeString();
     renderAccounts();renderReports();renderAppeals();renderMatches();renderStaff();renderAudit();
-  }catch(e){$("updated").innerHTML='<span class="err">'+esc(e.message)+"</span>"}
+    if(data.server&&data.server.startedAt)try{localStorage.setItem("cr-hq-startedAt",String(data.server.startedAt))}catch(e){}
+    autoSaveStatus();
+  }catch(e){
+    if(/login required|401/i.test(e.message)){await handlePossibleRestart(e);return}
+    $("updated").innerHTML='<span class="warn">Auto-refresh retrying… '+esc(e.message)+"</span>"}
+}
+function loadAuto(){try{return JSON.parse(localStorage.getItem(AUTO_KEY)||"null")}catch(e){return null}}
+function backupPlayers(b){return b&&b.backup&&b.backup.accounts?Object.keys(b.backup.accounts).length:0}
+function autoSaveStatus(msg){
+  const a=loadAuto();
+  const t=msg||(a?"🛡 Auto-save: "+backupPlayers(a)+" real accounts + reports/staff saved "+new Date(a.savedAt).toLocaleTimeString()+" (every minute while HQ is open).":"🛡 Auto-save: first save runs right after Owner/Admin sign-in.");
+  if($("autoSaveStatus"))$("autoSaveStatus").innerHTML="<span class='ok'>"+esc(t)+"</span>";
+  if($("autoSaveStatus2"))$("autoSaveStatus2").innerHTML="<span class='ok'>"+esc(t)+"</span>";
+}
+async function saveAutoBackup(manual){
+  if(!token||!can("backupExport")||!hqReady()){if(manual)autoSaveStatus("Auto-save needs Owner/Admin sign-in on the updated server.");return false}
+  try{
+    const d=await api("/api/admin/backup/export",{method:"POST",body:"{}"});
+    const startedAt=data&&data.server?data.server.startedAt:null;
+    const prev=loadAuto(),players=Object.keys(d.backup.accounts||{}).length;
+    // Never overwrite a good backup with a wiped/empty server snapshot.
+    if(prev&&backupPlayers(prev)>players&&prev.serverStartedAt&&startedAt&&prev.serverStartedAt!==startedAt){
+      autoSaveStatus("⚠ Server looks wiped ("+players+" accounts vs "+backupPlayers(prev)+" saved) — keeping the good auto-save for restore.");
+      return false;
+    }
+    const rec={backup:d.backup,savedAt:Date.now(),serverStartedAt:startedAt,players};
+    try{localStorage.setItem(AUTO_KEY,JSON.stringify(rec))}
+    catch(e){autoSaveStatus("⚠ Browser storage full — download a backup file from the Backup tab.");return false}
+    autoSaveStatus();return true;
+  }catch(e){if(manual)autoSaveStatus("Auto-save failed: "+e.message);return false}
+}
+function startAutoSave(){
+  clearInterval(autoTimer);
+  if(!can("backupExport")){autoSaveStatus("🛡 Auto-save runs when Owner/Admin is signed in.");return}
+  saveAutoBackup(false);
+  autoTimer=setInterval(()=>saveAutoBackup(false),60000);
+}
+async function restoreAutoBackup(manual){
+  const a=loadAuto();
+  if(!a){if(manual)alert("No auto-save in this browser yet.");return false}
+  if(!me||me.role!=="Owner"){autoSaveStatus("⚠ Auto-restore ready ("+backupPlayers(a)+" accounts saved) — sign in as Owner to import it.");return false}
+  if(restoring)return false;restoring=true;
+  try{
+    autoSaveStatus("♻️ Server restarted — auto-importing "+backupPlayers(a)+" saved accounts…");
+    const d=await api("/api/admin/backup/import",{method:"POST",
+      body:JSON.stringify({backup:a.backup,merge:true})});
+    try{sessionStorage.removeItem("cr-hq-restart-pending")}catch(e){}
+    $("restartBanner").innerHTML="<span class='ok'>♻️ Auto-restore done: "+(d.restored??backupPlayers(a))+" accounts back, "+(d.kept||0)+" newer kept. Nobody lost anything.</span>";
+    await refresh();await saveAutoBackup(false);
+    return true;
+  }catch(e){autoSaveStatus("Auto-restore failed: "+e.message+" — sign in as Owner and use Restore Auto-Save Now.");return false}
+  finally{restoring=false}
+}
+async function maybeAutoRestore(){
+  const a=loadAuto();if(!a||!data)return;
+  const startedAt=data.server&&data.server.startedAt;
+  let pending=false;try{pending=sessionStorage.getItem("cr-hq-restart-pending")==="1"}catch(e){}
+  const restarted=pending||(a.serverStartedAt&&startedAt&&a.serverStartedAt!==startedAt);
+  if(restarted&&backupPlayers(a)>data.counts.players)await restoreAutoBackup(false);
+  else if(restarted&&backupPlayers(a)>0&&me&&me.role!=="Owner")autoSaveStatus("⚠ Server restarted. Auto-save has "+backupPlayers(a)+" accounts — Owner sign-in auto-imports them.");
+}
+async function handlePossibleRestart(e){
+  // Admin sessions live in server memory: a restart kills the token.
+  let startedAt=null;
+  try{const r=await fetch(base()+"/health");const d=await r.json();startedAt=d.startedAt;window.__hqVersion=d.hqVersion||window.__hqVersion}catch(x){}
+  const a=loadAuto();
+  const known=(a&&a.serverStartedAt)||Number(localStorage.getItem("cr-hq-startedAt")||0)||null;
+  if(startedAt&&known&&startedAt!==known){
+    try{sessionStorage.setItem("cr-hq-restart-pending","1")}catch(x){}
+    clearInterval(timer);clearInterval(autoTimer);token=null;
+    try{sessionStorage.removeItem("cr-hq-token")}catch(x){}
+    $("dash").classList.add("hidden");$("loginCard").classList.remove("hidden");
+    $("restartBanner").innerHTML="<span class='warn'>♻️ Server restarted (free host). Sign in as <b>Owner</b> and HQ will auto-import the auto-saved accounts ("+backupPlayers(a)+") — nobody loses anything.</span>";
+    return;
+  }
+  $("updated").innerHTML='<span class="warn">Auto-refresh retrying… '+esc(e.message)+"</span>";
 }
 function renderAccounts(){
   if(!data)return;
   const q=$("q").value.toLowerCase(),f=$("filter").value;
   const rows=data.accounts.filter(a=>(f==="all"||a.kind===f)&&a.username.toLowerCase().includes(q));
   $("accounts").innerHTML="<p>"+rows.length+" shown ("+data.counts.players+" real + "+data.counts.bots+" bots)</p>"+
+   (data.counts.players===0?"<p class='warn'>0 real accounts on server right now (free-host restart wiped them, or pre-HQ accounts are still local on each player's device). Fix: each player opens the LIVE game link once and signs in with their existing username+PIN — account auto-migrates and appears here in ~3s, no recreating. Owner: keep HQ open so auto-save captures them.</p>":"")+
    "<table><tr><th>Username</th><th>Type</th><th>Level</th><th>Wins</th><th>Elims</th><th>Status</th><th></th></tr>"+
    rows.map(a=>"<tr><td><a href='#' onclick=\"profile('"+qn(a.username)+"');return false\">"+esc(a.username)+"</a></td>"+
     "<td><span class='badge "+a.kind+"'>"+(a.isBot?"BOT":"PLAYER")+"</span></td><td>"+a.level+"</td><td>"+a.wins+"</td><td>"+a.elims+"</td>"+
     "<td>"+(a.banned?"<span class='badge banned'>BANNED</span>":a.online?"Online":esc(a.status||"Offline"))+"</td>"+
-    "<td>"+(can("warn")?"<button class='ghost' onclick=\"act('warn','"+qn(a.username)+"')\">Warn</button>":"")+
-    (can("ban")?"<button class='"+(a.banned?"ghost":"danger")+"' onclick=\"act('ban','"+qn(a.username)+"',"+(!a.banned)+")\">"+(a.banned?"Unban":"Ban")+"</button>":"")+
+    "<td>"+(!a.readOnly&&can("warn")?"<button class='ghost' onclick=\"act('warn','"+qn(a.username)+"')\">Warn</button>":"")+
+    (!a.readOnly&&can("ban")?"<button class='"+(a.banned?"ghost":"danger")+"' onclick=\"act('ban','"+qn(a.username)+"',"+(!a.banned)+")\">"+(a.banned?"Unban":"Ban")+"</button>":a.readOnly?"<small>read-only</small>":"")+
     "</td></tr>").join("")+"</table>";
 }
 async function profile(username){
   try{
-    const d=await api("/api/admin/account?username="+encodeURIComponent(username));const a=d.account;
+    let a=(data.accounts||[]).find(x=>x.username===username);
+    if(!a||a.readOnly){/* overview already carries profile fields on live server */}
+    else if(hqReady()){try{const d=await api("/api/admin/account?username="+encodeURIComponent(username));a=d.account||a}catch(e){}}
+    if(!a)throw new Error("No account named "+username);
     $("profile").innerHTML="<div class='card'><h3>"+esc(a.username)+" ("+(a.isBot?"BOT":"PLAYER")+")</h3>"+
      "<p>Level "+a.level+" · XP "+a.xp+" · Wins "+a.wins+" · Elims "+a.elims+" · Matches "+a.matches+
      " · Warnings "+(a.warnings||0)+"<br>Status: "+esc(a.status||(a.online?"Online":"Offline"))+
@@ -171,32 +279,60 @@ async function act(kind,username,banned){
     body:JSON.stringify(kind==="ban"?{username,banned,reason}:{username,reason})});refresh()}
   catch(e){alert(e.message)}
 }
-function renderReports(){
-  $("tab-reports").innerHTML="<h3>Reports</h3>"+(data.reports.length?data.reports.map(r=>
-   "<div class='card'><b>"+esc(r.target)+"</b> reported by "+esc(r.by)+" — "+esc(r.reason)+
-   " · "+esc(r.status||"open")+(r.evidence?"<pre>"+esc(JSON.stringify(r.evidence,null,1))+"</pre>":"")+
+function preserveInputs(fn){const vals={};let focus=null;
+  document.querySelectorAll("#tab-reports input,#tab-appeals input").forEach(i=>{vals[i.id]=i.value;if(document.activeElement===i)focus=i.id});
+  fn();Object.entries(vals).forEach(([id,v])=>{const el=$(id);if(el)el.value=v});
+  if(focus&&$(focus))$(focus).focus();}
+function evidenceHtml(r){const e=r.evidence;if(!e)return"<p><small>No evidence attached.</small></p>";
+  const st=e.stats||{},ac=e.antiCheat||{};
+  let h="<p><small>Evidence: elims "+(st.elims??"—")+" · accuracy "+(st.accuracy??"—")+"% · headshots "+(st.headshotPct??"—")+"% · damage "+(st.damage??"—")+(e.matchTime?" · match time "+esc(e.matchTime):"")+"</small></p>";
+  if(ac.flags&&ac.flags.length)h+="<p class='warn'>⚠ Anti-cheat flags: "+ac.flags.map(f=>esc(f.kind)+": "+esc(f.detail)).join("; ")+"</p>";
+  if(e.events&&e.events.length)h+="<pre>"+esc(e.events.join("\n"))+"</pre>";
+  return h+"<details><summary>Raw evidence</summary><pre>"+esc(JSON.stringify(e,null,1))+"</pre></details>"}
+function renderReports(){preserveInputs(()=>{
+  const open=data.reports.filter(r=>!r.status||r.status==="open");
+  const done=data.reports.filter(r=>r.status&&r.status!=="open");
+  const card=r=>{const acct=(data.accounts||[]).find(a=>a.username===r.target);
+   const repAcct=(data.accounts||[]).find(a=>a.username===r.by);
+   const rs=repAcct&&repAcct.reportStats;
+   return "<div class='card'><b>"+esc(r.target)+"</b>"+(r.targetIsBot?" <span class='badge bot'>BOT</span>":"")+
+   " reported by "+esc(r.by)+(r.reporterGuest?" <span class='badge'>GUEST</span>":"")+" — <b>"+esc(r.reason)+"</b>"+
+   " · "+esc(r.status||"open")+(r.context?" · from "+esc(r.context):"")+(r.mode?" · "+esc(r.mode):"")+
+   (r.matchId?" · match "+esc(r.matchId):"")+(r.at?" · "+new Date(r.at).toLocaleString():"")+
+   (r.note?"<p>“"+esc(r.note)+"”</p>":"")+evidenceHtml(r)+
+   (rs?"<p><small>Reporter record: filed "+rs.filed+" · confirmed "+rs.confirmed+" · dismissed "+rs.dismissed+" · false strikes "+rs.falseStrikes+"/3</small></p>":"")+
+   (acct?"<p><small>Target: warnings "+(acct.warnings||0)+" · bans "+(acct.bans||0)+(acct.banned?" · <span class='badge banned'>BANNED</span>":"")+"</small></p>":"")+
+   (r.action?"<p class='ok'>"+esc(r.action)+"</p>":"")+
+   (r.resolvedBy?"<p><small>Resolved by "+esc(r.resolvedBy)+"</small></p>":"")+
    (r.notes||[]).map(n=>"<div>📝 "+esc(n.by)+": "+esc(n.text)+"</div>").join("")+
-   (can("reportNote")?"<br><input id='rn-"+esc(r.id)+"' placeholder='Note'><button class='ghost' onclick=\"note('report','"+esc(r.id)+"')\">Add Note</button>":"")+
-   (can("reportResolve")?"<button onclick=\"resolveReport('"+esc(r.id)+"','confirmed')\">Confirm</button><button class='ghost' onclick=\"resolveReport('"+esc(r.id)+"','dismissed')\">Dismiss</button>":"")+
-   "</div>").join(""):"<p>No reports.</p>");
-}
-function renderAppeals(){
+   (can("reportNote")?"<br><input id='rn-"+esc(r.id)+"' placeholder='Discussion note'><button class='ghost' onclick=\"note('report','"+esc(r.id)+"')\">Add Note</button>":"")+
+   ((!r.status||r.status==="open")&&can("reportResolve")?
+     "<br><button onclick=\"resolveReport('"+esc(r.id)+"','confirmed','auto')\">Confirm (auto warn/ban)</button>"+
+     "<button class='ghost' onclick=\"resolveReport('"+esc(r.id)+"','confirmed','warn')\">Confirm + Warn</button>"+
+     (can("ban")?"<button class='danger' onclick=\"resolveReport('"+esc(r.id)+"','confirmed','ban')\">Confirm + Ban</button>":"")+
+     "<button class='ghost' onclick=\"resolveReport('"+esc(r.id)+"','dismissed')\">Dismiss (false-report strike)</button>":"")+
+   "</div>"};
+  $("tab-reports").innerHTML="<h3>Reports — "+open.length+" open</h3>"+
+   (open.length?open.map(card).join(""):"<p>No open reports. New reports from the game appear here automatically (auto-refresh 3s).</p>")+
+   (done.length?"<h3>Resolved</h3>"+done.slice(0,30).map(card).join(""):"");});}
+function renderAppeals(){preserveInputs(()=>{
   $("tab-appeals").innerHTML="<h3>Appeals — Marke' + Admin discuss, then decide</h3>"+
    (data.appeals.length?data.appeals.map(a=>
    "<div class='card'><b>"+esc(a.username)+"</b> — "+esc(a.status||"pending")+"<p>"+esc(a.text||a.reason||"")+"</p>"+
    (a.notes||[]).map(n=>"<div>📝 "+esc(n.by)+": "+esc(n.text)+"</div>").join("")+
    (can("appealNote")?"<input id='an-"+esc(a.id)+"' placeholder='Discussion note'><button class='ghost' onclick=\"note('appeal','"+esc(a.id)+"')\">Add Note</button>":"")+
    (can("appealDecide")?"<button onclick=\"decide('"+esc(a.id)+"',true)\">Approve = Unban + Gift</button><button class='danger' onclick=\"decide('"+esc(a.id)+"',false)\">Deny</button>":"")+
-   "</div>").join(""):"<p>No appeals.</p>");
-}
+   "</div>").join(""):"<p>No appeals.</p>");});}
 async function note(kind,id){
   const el=$(kind==="report"?"rn-":"an-")+id;
   try{await api("/api/admin/"+kind+"/note",{method:"POST",body:JSON.stringify({id,text:el.value})});refresh()}
   catch(e){alert(e.message)}
 }
-async function resolveReport(id,status){
-  try{await api("/api/admin/report/resolve",{method:"POST",body:JSON.stringify({id,status})});refresh()}
-  catch(e){alert(e.message)}
+async function resolveReport(id,status,action){
+  if(status==="confirmed"&&action==="ban"&&!confirm("Confirm report and BAN this player?"))return;
+  try{const d=await api("/api/admin/report/resolve",{method:"POST",body:JSON.stringify({id,status,action:action||"auto"})});
+    if(d.action)alert(d.action);refresh()}
+  catch(e){alert(e.message);refresh()}
 }
 async function decide(id,approve){
   try{await api("/api/admin/appeal/decide",{method:"POST",body:JSON.stringify({id,approve})});refresh()}
@@ -207,7 +343,7 @@ function renderMatches(){
    "<div class='card'><b>"+esc(m.label||m.mode)+"</b> "+esc(m.id)+" · "+esc(m.phase)+
    " · "+m.real+" real + "+m.bots+" bots<pre>"+
    esc(m.players.map(p=>p.username+" HP "+p.hp+" elims "+p.elims+" "+p.status).join("\n"))+"</pre></div>").join("")
-   :"<p>No live matches right now.</p>");
+   :"<p>No live matches right now. A match appears here within seconds after a signed-in player presses PLAY (Guest/local matches don't reach the server).</p>");
 }
 function renderStaff(){
   const list=(data.staff||[]).map(s=>"<tr><td>"+esc(s.name)+"</td><td>"+esc(s.email)+"</td><td>"+esc(s.role)+
@@ -239,20 +375,23 @@ async function staffAct(kind,id,disabled){
 }
 async function exportBackup(){
   try{
-    const d=await api("/api/admin/backup/export",{method:"POST",body:"{}"});
+    let backup;
+    if(hqReady()){const d=await api("/api/admin/backup/export",{method:"POST",body:"{}"});backup=d.backup}
+    else backup={kind:"circle-royale-hq-snapshot",exportedAt:new Date().toISOString(),accounts:data.accounts.filter(a=>!a.readOnly),reports:data.reports,appeals:data.appeals,staff:data.staff,audit:data.audit,matches:data.matches};
     const a=document.createElement("a");
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(d.backup,null,2)],{type:"application/json"}));
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));
     a.download="circle-royale-backup.json";a.click();
-    $("backupMsg").innerHTML="<span class='ok'>Backup downloaded. Keep it private.</span>";
+    $("backupMsg").innerHTML="<span class='ok'>Backup snapshot downloaded. Keep it private.</span>"+(hqReady()?"":"<br><span class='warn'>Current live server can't import/restore yet — snapshot is your record until a future server update.</span>");
   }catch(e){$("backupMsg").innerHTML="<span class='err'>"+esc(e.message)+"</span>"}
 }
 async function importBackup(){
   const f=$("importFile").files[0];
   if(!f){$("backupMsg").textContent="Pick the backup file first.";return}
-  if(!confirm("Import replaces current server accounts/reports/staff. Continue?"))return;
+  if(!hqReady()){$("backupMsg").innerHTML="<span class='warn'>Import/restore isn't available on the current live server. Export snapshot works; nothing was changed.</span>";return}
+  if(!confirm("Import merges the backup in: missing accounts/reports/staff come back, newer server data is kept. Continue?"))return;
   try{
     const backup=JSON.parse(await f.text());
-    const d=await api("/api/admin/backup/import",{method:"POST",body:JSON.stringify({backup})});
+    const d=await api("/api/admin/backup/import",{method:"POST",body:JSON.stringify({backup,merge:true})});
     $("backupMsg").innerHTML="<span class='ok'>Restored: "+d.counts.players+" players + "+d.counts.bots+" bots.</span>";
     refresh();
   }catch(e){$("backupMsg").innerHTML="<span class='err'>"+esc(e.message)+"</span>"}
@@ -261,5 +400,10 @@ function renderAudit(){
   $("tab-audit").innerHTML="<h3>Audit Log</h3><pre>"+
    esc((data.audit||[]).slice(-100).map(a=>JSON.stringify(a)).join("\n")||"Empty")+"</pre>";
 }
+try{const _t=sessionStorage.getItem("cr-hq-token"),_m=sessionStorage.getItem("cr-hq-me");
+ if(_t&&_m){token=_t;me=JSON.parse(_m);$("loginCard").classList.add("hidden");$("dash").classList.remove("hidden");
+ $("who").textContent="Signed in: "+me.name+" ("+me.role+")";
+ (async()=>{await checkServer();await refresh();timer=setInterval(refresh,3000);await maybeAutoRestore();startAutoSave()})()}}catch(e){}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){refresh();saveAutoBackup(false)}});
 checkServer();
 </script></body></html>

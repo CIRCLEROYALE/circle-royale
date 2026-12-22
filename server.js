@@ -454,7 +454,7 @@ const server = http.createServer(async (req, res) => {
     try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
     const counts = accountCounts();
     return sendJson(res, dataOk ? 200 : 503,
-      { ok: dataOk, game: 'CIRCLE ROYALE', adminCors: true, hqVersion: 'hq-html-1', friends: 'real-accounts-only',
+      { ok: dataOk, game: 'CIRCLE ROYALE', adminCors: true, hqVersion: 'hq-html-2', friends: 'real-accounts-only',
         startedAt: SERVER_STARTED_AT, uptimeSec: Math.round(process.uptime()),
         accounts: counts.players, playerAccounts: counts.players,
         botAccounts: counts.bots, totalAccounts: counts.total,
@@ -971,14 +971,38 @@ const server = http.createServer(async (req, res) => {
         if (!a || typeof a.username !== 'string' || !a.salt || !a.pinHash) continue;
         clean[k.toLowerCase()] = ensureAccount(a);
       }
-      accounts = clean;
-      if (bk.moderation && Array.isArray(bk.moderation.reports)) moderation = bk.moderation;
+      // merge=true (HQ auto-restore after a free-host restart): fill in
+      // everything the wipe lost, but never overwrite accounts/reports/
+      // staff created on the new server instance since the restart.
+      const merge = body.merge === true;
+      let restored = 0, kept = 0;
+      if (merge) {
+        for (const [k, a] of Object.entries(clean)) {
+          if (accounts[k]) { kept++; continue; }
+          accounts[k] = a; restored++;
+        }
+        const bm = bk.moderation || {};
+        const dedupe = (cur, old, key) => {
+          const seen = new Set((cur || []).map(key));
+          return [...(cur || []), ...(old || []).filter(x => !seen.has(key(x)))];
+        };
+        moderation.reports = dedupe(moderation.reports, bm.reports, r => r.id || (r.at + ':' + r.by + ':' + r.target)).slice(0, 1000);
+        moderation.appeals = dedupe(moderation.appeals, bm.appeals, a => a.id || (a.at + ':' + a.username));
+        moderation.audit = dedupe(moderation.audit, bm.audit, a => JSON.stringify(a)).slice(-500);
+        moderation.botAccounts = { ...(bm.botAccounts || {}), ...(moderation.botAccounts || {}) };
+        if (bk.staff && typeof bk.staff === 'object' && !Array.isArray(bk.staff))
+          for (const [k, v] of Object.entries(bk.staff)) if (!staff[k]) staff[k] = v;
+      } else {
+        accounts = clean; restored = Object.keys(clean).length;
+        if (bk.moderation && Array.isArray(bk.moderation.reports)) moderation = bk.moderation;
+        if (bk.staff && typeof bk.staff === 'object' && !Array.isArray(bk.staff)) staff = bk.staff;
+        sessions.clear(); // full replace: everyone signs in again against restored accounts
+      }
       if (!moderation.botAccounts) moderation.botAccounts = {};
-      if (bk.staff && typeof bk.staff === 'object' && !Array.isArray(bk.staff)) staff = bk.staff;
       const okSave = save(ACCOUNTS_FILE, accounts) && save(MOD_FILE, moderation) && save(STAFF_FILE, staff);
-      sessions.clear(); // everyone signs in again against restored accounts
-      audit(admin.name, 'backup-import', 'server', Object.keys(accounts).length + ' player accounts restored');
-      return sendJson(res, okSave ? 200 : 500, { ok: okSave, counts: accountCounts(),
+      audit(admin.name, merge ? 'backup-auto-restore' : 'backup-import', 'server',
+        restored + ' player accounts restored' + (kept ? ', ' + kept + ' newer kept' : ''));
+      return sendJson(res, okSave ? 200 : 500, { ok: okSave, merge, restored, kept, counts: accountCounts(),
         error: okSave ? undefined : 'Restored in memory but saving to disk failed' });
     }
     if (p === '/api/admin/overview') { pruneStaleMatches(Date.now());
