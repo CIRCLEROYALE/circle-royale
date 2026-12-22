@@ -1,0 +1,97 @@
+# CIRCLE ROYALE — REAL GAME, Step 2
+
+## What "real" means now
+The HTML game alone can't do real multiplayer/voice/accounts — each player's
+browser is its own world. This folder adds the missing piece: **`server.js`**,
+a program both PCs connect to. Now these are REAL (not simulated):
+- Real accounts (username + hashed PIN) saved on the server
+- Real online presence / lobby list
+- Real party room codes + ready-up
+- Real chat between players
+- Real voice chat signaling (WebRTC player-to-player, hold V)
+- Real Admin HQ (`/admin.html`): accounts/reports/appeals pop up
+  **automatically** from the server — no sync codes, no test mode
+
+Honest steps:
+- **Step 1:** real accounts/lobby/party/chat/voice/HQ + full game served
+- **Step 2 (this):** REAL MATCH SYNC — server queue, 30-second bot-fill
+  to 100, Staging Isle + Haven Jetcar timing/route synced, real players
+  replace bot slots (nametags + health bars), position/animation
+  broadcast, server-validated shooting hits, health/knocked/revive/
+  elims, server circle phases + storm damage, shared loot seed
+- **Step 3 (PREPARED, not published):** hosting pack ready — see **HOSTING.md**
+  (Render/Railway/Fly configs, secrets via env, /health check). Goes live
+  only when Marke' says "publish it".
+
+Honest Step 2 limits: bots still run on each player's PC (they fill the
+slots real players didn't take, so bot fights can differ per screen);
+real-vs-real is server-validated. Movement is client-reported with
+server speed/bounds checks (basic anti-cheat, not full simulation).
+Loot placement uses the shared seed for its seeded part.
+
+## Step by step (Marke')
+1. **Install Node.js** (free): nodejs.org → LTS version → install.
+   Check it worked: open terminal, type `node --version`
+2. **Unzip** `circle-royale-real.zip` → e.g. `Documents\CircleRoyaleReal`
+3. **Open the folder** in Visual Studio Code (**File → Open Folder**).
+   Visual Studio 2019 can open it too, but VS Code is made for JavaScript.
+   Do NOT press the green Play button — that's for C#.
+4. **Start the server:** Terminal → New Terminal, type:
+   ```
+   node server.js
+   ```
+   (No `npm install` — zero dependencies on purpose.)
+5. **Play:** open **http://localhost:3000** in Chrome.
+   Create your account (username + PIN) → you're in the real lobby.
+   Click **PLAY CIRCLE ROYALE** for the full game (`/game.html`).
+   In the game lobby press **PLAY!** — you join the REAL queue.
+   The counter shows real players; after **30 seconds** bots fill the
+   rest to 100 ("Filling match with bots..."), then Staging Isle,
+   Haven Jetcar, and the match — real players are in there with you.
+6. **Second real player (test):** open http://localhost:3000 in a second
+   tab (or second PC on Wi-Fi, step 7), create a second account, open
+   the game, and press **PLAY!** in BOTH tabs within 30 seconds — you
+   land in the SAME match. On Staging Isle you'll see each other move
+   with real nametags; drop together, shoot each other (server checks
+   the hit), watch the same circle. Chat/party/voice (Enable voice,
+   hold V) work from the launcher. Two tabs on one PC share one
+   mic/speakers and one keyboard — a second PC is the real test.
+7. **Friend on same Wi-Fi:** run `ipconfig`, find IPv4 (like 192.168.1.50).
+   Friend opens `http://192.168.1.50:3000`. Allow Node through Windows
+   Firewall (Private networks) if asked. Mic on plain http only works on
+   localhost — full voice for everyone comes with HTTPS hosting (Step 3).
+8. **Admin HQ:** open **http://localhost:3000/admin.html**
+   - Marke': role **Owner**, PIN `1111`
+   - Kai: role **Kai Admin**, PIN `2222`
+   - Admin key: `change-me-admin-key`
+   Accounts/reports/appeals appear automatically. Ban/unban/warn, confirm or
+   dismiss reports, discuss appeals, approve = unban + Second Chance Wings
+   gift + 500 XP, deny = stays banned. Everything audit-logged.
+9. **Change the secrets before hosting** (PowerShell):
+   ```
+   $env:OWNER_PIN="yourpin"; $env:KAI_PIN="kaipin"; $env:ADMIN_KEY="long-secret"; node server.js
+   ```
+
+## Hosting (Step 3 prep)
+See **HOSTING.md** — beginner click-by-click for Render (free),
+Railway/Fly (permanent accounts, Mom's payment method with her yes),
+secrets checklist, GitHub steps. Configs included: `render.yaml`,
+`railway.json`, `fly.toml`, `.env.example`. Production mode refuses
+the test PINs/key; hosts ping `/health`.
+
+## Files
+- `server.js` — the real server (accounts, presence, party, chat, voice
+  signaling, reports/appeals/audit, Admin API)
+- `public/index.html` — launcher (login, lobby, party, chat, voice, PLAY)
+- `public/game.html` — the full CIRCLE ROYALE game (v2.9.0, Step 2 netcode built in, single file — 3D engine built in, no assets folder needed; it also opens on its own from Downloads/Desktop/inside the zip), served by the server
+- `public/admin.html` — real Admin HQ
+- `data/` — server database JSON (accounts + moderation), auto-created.
+  Back this folder up; never share it (it has hashed PINs).
+- `test.js` + `test-match.js` — automated tests: `npm test`
+  (Step 1: two clients + admin; Step 2: two clients in one real match —
+  queue/bot-fill/staging/Jetcar/positions/shooting/storm/knocked/revive)
+
+## Rules that stay
+No payments/item shop/season pass/ranked. No collecting real
+Epic/PlayStation/Xbox passwords — platform login stays simulated until
+official developer programs. Don't reuse a real password as your PIN.

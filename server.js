@@ -1,0 +1,665 @@
+// CIRCLE ROYALE — REAL GAME Step 2 server
+// Real accounts, presence/lobby, party rooms, chat, WebRTC voice signaling,
+// real Admin HQ data (accounts/reports/appeals/audit auto from this server).
+// Zero dependencies: Node built-ins only. Run: node server.js
+// Step 2: real match sync (queue/bot-fill/staging/Jetcar/positions/
+// shooting/health/circle/loot seed). Step 3: hosting/publish.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const IS_PROD = process.env.NODE_ENV === 'production';
+// Secrets come from environment variables on the host (never commit them).
+// Local defaults exist ONLY for Marke's PC test; production refuses them.
+const ADMIN_KEY = process.env.ADMIN_KEY || 'change-me-admin-key';
+const OWNER_PIN = process.env.OWNER_PIN || '1111';   // Marke' — CHANGE before hosting
+const KAI_PIN = process.env.KAI_PIN || '2222';       // Kai Admin — CHANGE before hosting
+if (IS_PROD && (ADMIN_KEY === 'change-me-admin-key' || OWNER_PIN === '1111' || KAI_PIN === '2222'
+  || ADMIN_KEY.length < 16 || !/^\d{4,8}$/.test(OWNER_PIN) || !/^\d{4,8}$/.test(KAI_PIN))) {
+  console.error('Refusing to start in production: set OWNER_PIN, KAI_PIN (4-8 digits, not defaults) and ADMIN_KEY (16+ chars) as environment variables on the host. See HOSTING.md.');
+  process.exit(1);
+}
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PUBLIC = path.join(__dirname, 'public');
+fs.mkdirSync(DATA, { recursive: true });
+const ACCOUNTS_FILE = path.join(DATA, 'accounts.json');
+const MOD_FILE = path.join(DATA, 'moderation.json');
+
+function load(f, fb) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fb; } }
+function save(f, o) { fs.writeFileSync(f, JSON.stringify(o, null, 2)); }
+
+let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps display case)
+let moderation = load(MOD_FILE, { reports: [], appeals: [], audit: [] });
+if (!moderation.audit) moderation.audit = [];
+const sessions = new Map();      // token -> username (display)
+const adminSessions = new Map(); // token -> {role:'Owner'|'Kai Admin', name}
+const presence = new Map();      // username -> {username,lastSeen,room,party,ready}
+const parties = new Map();       // code -> {code,leader,members:Map(username->{username,ready})}
+const clients = new Set();       // SSE {res,room,playerId,username}
+const roomPlayers = new Map();   // room -> Map(playerId->{id,username,x,y,angle,hp,color})
+
+const BAD = /(fuck|shit|bitch|nigg|faggot|retard|porn|sex|dick|pussy|admin|moderator|owner|system|circle ?royale|havenfall)/i;
+function hashPin(pin, salt) { return crypto.createHash('sha256').update(salt + ':' + pin).digest('hex'); }
+function findAccount(username) { return accounts[String(username || '').toLowerCase()] || null; }
+function publicAccount(a) {
+  if (!a) return null;
+  return { username: a.username, level: a.level, xp: a.xp, wins: a.wins, elims: a.elims,
+    matches: a.matches || 0, banned: !!a.banned, banReason: a.banReason || null,
+    warnings: a.warnings || 0, gift: a.gift || null, createdAt: a.createdAt, lastLogin: a.lastLogin || null,
+    online: presence.has(a.username) };
+}
+function audit(by, action, target, detail) {
+  moderation.audit.unshift({ id: 'AU' + Date.now() + Math.floor(Math.random() * 999), by, action, target, detail: detail || '', at: Date.now() });
+  moderation.audit = moderation.audit.slice(0, 500); save(MOD_FILE, moderation);
+}
+function presenceList() {
+  const now = Date.now();
+  for (const [u, p] of presence) if (now - p.lastSeen > 30000) presence.delete(u);
+  return [...presence.values()];
+}
+function partyState(code) {
+  const p = parties.get(code); if (!p) return null;
+  return { code, leader: p.leader, members: [...p.members.values()] };
+}
+function roomState(code) {
+  const r = roomPlayers.get(code);
+  return { room: code, players: r ? [...r.values()] : [] };
+}
+function broadcast(room, type, data) {
+  const msg = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const c of clients) if (c.room === room) c.res.write(msg);
+}
+function broadcastAll(type, data) {
+  const msg = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const c of clients) c.res.write(msg);
+}
+function sendJson(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); }
+function readBody(req) {
+  return new Promise(resolve => { let b = ''; req.on('data', d => b += d);
+    req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } }); });
+}
+function authUser(req, body) {
+  const t = (req.headers.authorization || '').replace('Bearer ', '') || (body && body.token);
+  return sessions.get(t) || null;
+}
+function authAdmin(req, body) {
+  const t = (req.headers.authorization || '').replace('Bearer ', '') || (body && body.adminToken);
+  if (adminSessions.has(t)) return adminSessions.get(t);
+  if (req.headers['x-admin-key'] === ADMIN_KEY) return { role: 'Owner', name: "Marke' (key)" };
+  return null;
+}
+function touch(username, extra) {
+  const p = presence.get(username) || { username, room: 'LOBBY', party: null, ready: false };
+  Object.assign(p, extra || {}, { lastSeen: Date.now() });
+  presence.set(username, p); return p;
+}
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+
+// ---- STEP 2: REAL MATCH SYNC ----
+// Queue (30s -> bot-fill to 100) -> staging -> Jetcar -> play.
+// Server is authoritative for: roster/bot-fill, loot seed, Jetcar
+// route/timing, circle phases + storm damage, real-vs-real shooting
+// hits, health/knocked/elims. Bots still run on each client (they
+// fill the slots real players didn't take); real players replace
+// bot slots. Movement is client-reported but speed/bounds checked.
+const MATCH_QUEUE_MS = +(process.env.MATCH_QUEUE_MS || 30000);
+const MATCH_STAGING_MS = +(process.env.MATCH_STAGING_MS || 20000);
+const MATCH_JETCAR_MS = +(process.env.MATCH_JETCAR_MS || 42000);
+const MATCH_TOTAL = 100, ISLAND_R = 880;
+const CIRCLE_PHASES = [
+  { wait: 205, shrink: 95, r: 555, dps: 1 }, { wait: 150, shrink: 80, r: 358, dps: 1 },
+  { wait: 125, shrink: 65, r: 227, dps: 2 }, { wait: 110, shrink: 55, r: 135, dps: 5 },
+  { wait: 95, shrink: 48, r: 76, dps: 5 }, { wait: 80, shrink: 42, r: 42, dps: 8 },
+  { wait: 65, shrink: 36, r: 20, dps: 10 }, { wait: 50, shrink: 32, r: 6, dps: 10 }];
+const WEAPON_TABLE = { // server caps: damage/rate/range mirror the client
+  ar: { dmg: 15, rate: .15, range: 190 }, pump: { dmg: 32, rate: 1.0, range: 42 },
+  smg: { dmg: 10, rate: .08, range: 110 }, sniper: { dmg: 72, rate: 1.8, range: 420 },
+  pistol: { dmg: 14, rate: .3, range: 120 }, rocket: { dmg: 88, rate: 1.7, range: 340 },
+  frostbite: { dmg: 13, rate: .16, range: 190 }, peppermint: { dmg: 9, rate: .075, range: 105 },
+  icicle: { dmg: 78, rate: 1.9, range: 440 }, snowball: { dmg: 34, rate: .85, range: 160 },
+  blizzard: { dmg: 135, rate: 2.6, range: 380 } };
+const BOT_FILL_NAMES = ['EmberFox','QuietQuinn','CopperCat','HarvestHank','SeaglassSue','RidgeRex','CopperCoyote','JuniperJay','TopazTess','CobaltCole','HazelHawk','RowanRue','FlintFaye','MapleMoss','BriarBee','SlateSam'];
+const matches = new Map(); // id -> match
+const playerMatch = new Map(); // username -> matchId
+
+function genCircle() {
+  const phases = []; let cur = { x: 0, z: 0, r: ISLAND_R + 30 };
+  for (const ph of CIRCLE_PHASES) {
+    let next = null;
+    for (let i = 0; i < 80 && !next; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const maxOff = Math.max(0, cur.r - ph.r) + (ph.r > 400 ? 240 : 0);
+      const d = Math.random() * maxOff;
+      const x = cur.x + Math.cos(a) * d, z = cur.z + Math.sin(a) * d;
+      if (Math.hypot(x, z) < ISLAND_R - ph.r * .35) next = { x: Math.round(x), z: Math.round(z), r: ph.r };
+    }
+    if (!next) next = { x: 0, z: 0, r: ph.r };
+    phases.push({ ...ph, from: { ...cur }, next });
+    cur = next;
+  }
+  return phases;
+}
+function circleAt(m, now) {
+  if (!m.playStartAt) return { phase: 0, state: 'wait', timer: CIRCLE_PHASES[0].wait,
+    cur: { x: 0, z: 0, r: ISLAND_R + 30 }, next: m.circle[0].next, dps: 1 };
+  let t = (now - m.playStartAt) / 1000;
+  for (let i = 0; i < m.circle.length; i++) {
+    const ph = m.circle[i];
+    if (t < ph.wait) return { phase: i, state: 'wait', timer: ph.wait - t, cur: ph.from, next: ph.next, dps: ph.dps };
+    t -= ph.wait;
+    if (t < ph.shrink) { const k = t / ph.shrink;
+      return { phase: i, state: 'shrink', timer: ph.shrink - t, dps: ph.dps, next: ph.next,
+        cur: { x: ph.from.x + (ph.next.x - ph.from.x) * k, z: ph.from.z + (ph.next.z - ph.from.z) * k,
+               r: ph.from.r + (ph.next.r - ph.from.r) * k } }; }
+    t -= ph.shrink;
+  }
+  const last = m.circle[m.circle.length - 1].next;
+  return { phase: m.circle.length, state: 'final', timer: 16, cur: last, next: last, dps: 10 };
+}
+function matchPlayer(p) {
+  return { username: p.username, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch,
+    speed: p.speed, state: p.state, crouch: p.crouch, weapon: p.weapon, anim: p.anim,
+    hp: Math.round(p.hp), shield: Math.round(p.shield), alive: p.alive, knocked: p.knocked,
+    elims: p.elims, placement: p.placement || 0 };
+}
+function matchSnapshot(m) {
+  const now = Date.now();
+  return { matchId: m.id, mode: m.mode, phase: m.phase, serverNow: now,
+    queueEndsAt: m.queueEndsAt, stagingEndsAt: m.stagingEndsAt, jetcarEndsAt: m.jetcarEndsAt,
+    playStartAt: m.playStartAt, total: MATCH_TOTAL, realCount: m.players.size,
+    botCount: m.botCount, botNames: m.botNames, lootSeed: m.lootSeed, busAngle: m.busAngle,
+    circle: circleAt(m, now), winner: m.winner,
+    players: [...m.players.values()].map(matchPlayer) };
+}
+function broadcastMatch(m, type, data) { broadcast(m.id, type, data || matchSnapshot(m)); }
+function creditAccount(username, fn) {
+  const a = findAccount(username); if (a) { fn(a); save(ACCOUNTS_FILE, accounts); }
+}
+function elimPlayer(m, p, attacker, weapon) {
+  if (!p.alive) return;
+  p.alive = false; p.knocked = false; p.hp = 0;
+  p.placement = [...m.players.values()].filter(x => x.alive).length + m.botCount;
+  if (attacker && attacker !== p) {
+    attacker.elims++;
+    creditAccount(attacker.username, a => { a.elims = (a.elims || 0) + 1; });
+  }
+  broadcastMatch(m, 'matchElim', { matchId: m.id, username: p.username,
+    by: attacker ? attacker.username : null, weapon: weapon || null, placement: p.placement });
+  const aliveReal = [...m.players.values()].filter(x => x.alive);
+  if (aliveReal.length === 1 && m.botCount === 0) {
+    m.winner = aliveReal[0].username; m.phase = 'ended';
+    creditAccount(m.winner, a => { a.wins = (a.wins || 0) + 1; });
+    broadcastMatch(m, 'matchEnd', { matchId: m.id, winner: m.winner });
+  }
+}
+function damageMatchPlayer(m, p, amt, attacker, weapon) {
+  if (!p.alive || amt <= 0) return;
+  if (p.knocked) {
+    p.knockedHp -= amt;
+    broadcastMatch(m, 'matchHit', { matchId: m.id, username: p.username, by: attacker && attacker.username,
+      weapon, dmg: amt, hp: 0, shield: 0, knocked: true, knockedHp: Math.max(0, Math.round(p.knockedHp)) });
+    if (p.knockedHp <= 0) elimPlayer(m, p, attacker, weapon);
+    return;
+  }
+  let left = amt;
+  if (p.shield > 0) { const ab = Math.min(p.shield, left); p.shield -= ab; left -= ab; }
+  p.hp -= left;
+  if (p.hp <= 0) {
+    const teamAlive = m.teamSize > 1 && [...m.players.values()]
+      .some(x => x !== p && x.team === p.team && x.alive && !x.knocked);
+    if (teamAlive) {
+      p.hp = 0; p.knocked = true; p.knockedHp = 100; p.knockedAt = Date.now();
+      broadcastMatch(m, 'matchKnocked', { matchId: m.id, username: p.username,
+        by: attacker && attacker.username, weapon });
+    } else elimPlayer(m, p, attacker, weapon);
+  } else {
+    broadcastMatch(m, 'matchHit', { matchId: m.id, username: p.username, by: attacker && attacker.username,
+      weapon, dmg: amt, hp: Math.round(p.hp), shield: Math.round(p.shield), knocked: false });
+  }
+}
+function startStaging(m) {
+  m.phase = 'staging';
+  m.botCount = Math.max(0, MATCH_TOTAL - m.players.size);
+  m.botNames = Array.from({ length: m.botCount },
+    (_, i) => BOT_FILL_NAMES[i % BOT_FILL_NAMES.length] + (i >= BOT_FILL_NAMES.length ? Math.floor(i / BOT_FILL_NAMES.length) + 1 : ''));
+  m.stagingEndsAt = Date.now() + MATCH_STAGING_MS;
+  for (const p of m.players.values())
+    creditAccount(p.username, a => { a.matches = (a.matches || 0) + 1; });
+  audit('SERVER', 'match-start', m.id, `${m.players.size} real + ${m.botCount} bots (${m.mode})`);
+  broadcastMatch(m, 'matchPhase');
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const m of matches.values()) {
+    if (m.phase === 'queue' && (now >= m.queueEndsAt || m.players.size >= MATCH_TOTAL)) startStaging(m);
+    else if (m.phase === 'staging' && now >= m.stagingEndsAt) {
+      m.phase = 'jetcar'; m.jetcarEndsAt = now + MATCH_JETCAR_MS; broadcastMatch(m, 'matchPhase');
+    } else if (m.phase === 'jetcar' && now >= m.jetcarEndsAt) {
+      m.phase = 'play'; m.playStartAt = m.jetcarEndsAt; broadcastMatch(m, 'matchPhase');
+    }
+    if (m.phase === 'play') {
+      // storm tick 1/s + knocked bleed-out, server authoritative
+      if (!m.lastStormTick || now - m.lastStormTick >= 1000) {
+        m.lastStormTick = now;
+        const c = circleAt(m, now);
+        for (const p of m.players.values()) {
+          if (!p.alive || p.state === 'bus' || p.state === 'fall') continue;
+          if (Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
+            damageMatchPlayer(m, p, c.dps, null, 'Riftwall');
+          if (p.knocked && now - (p.knockedAt || now) > 60000)
+            elimPlayer(m, p, null, 'Bleed out');
+        }
+      }
+      broadcastMatch(m, 'match');
+    } else if (m.phase === 'staging' || m.phase === 'jetcar' || m.phase === 'queue') {
+      broadcastMatch(m, 'match');
+    }
+    if ((m.phase === 'ended' || m.players.size === 0) && now - m.createdAt > 3600000) {
+      for (const u of m.players.keys()) playerMatch.delete(u);
+      matches.delete(m.id);
+    }
+  }
+}, 200);
+
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+
+  // ---- health check for hosts (Render/Railway/Fly ping this) ----
+  if (p === '/health' || p === '/api/health') {
+    let dataOk = true;
+    try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
+    return sendJson(res, dataOk ? 200 : 503,
+      { ok: dataOk, game: 'CIRCLE ROYALE', step: 2, uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
+  }
+
+  // ---- static pages: launcher /, game /game.html, HQ /admin.html ----
+  if (req.method === 'GET' && !p.startsWith('/api/')) {
+    const rel = p === '/' ? 'index.html' : p.slice(1);
+    const file = path.normalize(path.join(PUBLIC, rel));
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
+      return sendJson(res, 404, { error: 'Not found' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    return fs.createReadStream(file).pipe(res);
+  }
+
+  // ---- real accounts ----
+  if (p === '/api/register' && req.method === 'POST') {
+    const { username, pin } = await readBody(req);
+    const name = String(username || '').trim();
+    if (!name || name.length > 24 || !/^\d{4,8}$/.test(pin || ''))
+      return sendJson(res, 400, { error: 'Username + 4-8 digit PIN required' });
+    const squashed = name.replace(/[\s_\-.0-9]/g, '');
+    if (BAD.test(name) || BAD.test(squashed))
+      return sendJson(res, 400, { error: 'No inappropiate name please make another username' });
+    if (findAccount(name)) return sendJson(res, 409, { error: 'Username taken.' });
+    const salt = crypto.randomBytes(8).toString('hex');
+    const rec = { username: name, salt, pinHash: hashPin(pin, salt), createdAt: Date.now(), lastLogin: Date.now(),
+      level: 1, xp: 0, wins: 0, elims: 0, matches: 0, banned: false, warnings: 0, gift: null };
+    accounts[name.toLowerCase()] = rec; save(ACCOUNTS_FILE, accounts);
+    const token = crypto.randomBytes(16).toString('hex'); sessions.set(token, name); touch(name);
+    audit('SERVER', 'register', name, 'New real account');
+    broadcastAll('presence', { online: presenceList() });
+    return sendJson(res, 200, { token, account: publicAccount(rec) });
+  }
+  if (p === '/api/login' && req.method === 'POST') {
+    const { username, pin } = await readBody(req);
+    const a = findAccount(username);
+    if (!a || hashPin(pin || '', a.salt) !== a.pinHash) return sendJson(res, 401, { error: 'Wrong username or PIN' });
+    if (a.banned) return sendJson(res, 403, { error: 'Account banned. You may appeal below.', banned: true, username: a.username });
+    a.lastLogin = Date.now(); save(ACCOUNTS_FILE, accounts);
+    const token = crypto.randomBytes(16).toString('hex'); sessions.set(token, a.username); touch(a.username);
+    broadcastAll('presence', { online: presenceList() });
+    return sendJson(res, 200, { token, account: publicAccount(a) });
+  }
+  if (p === '/api/logout' && req.method === 'POST') {
+    const body = await readBody(req);
+    const t = (req.headers.authorization || '').replace('Bearer ', '') || (body && body.token);
+    const u = sessions.get(t);
+    if (t) sessions.delete(t);
+    if (u) {
+      presence.delete(u);
+      for (const [code, party] of parties) {
+        if (party.members.delete(u)) {
+          if (party.members.size === 0) parties.delete(code);
+          else { if (party.leader === u) party.leader = [...party.members.keys()][0];
+            broadcast(code, 'party', partyState(code)); }
+        }
+      }
+      audit(u, 'logout', u, 'Session cleared');
+      broadcastAll('presence', { online: presenceList() });
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/me') {
+    const u = authUser(req, {}); if (!u) return sendJson(res, 401, { error: 'Login first' });
+    return sendJson(res, 200, { account: publicAccount(findAccount(u)) });
+  }
+  if (p === '/api/presence') return sendJson(res, 200, { online: presenceList() });
+  if (p === '/api/heartbeat' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    touch(u, { room: body.room || 'LOBBY' });
+    return sendJson(res, 200, { online: presenceList() });
+  }
+
+  // ---- party rooms (codes) ----
+  if (p === '/api/party/create' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    let code; do { code = crypto.randomBytes(3).toString('hex').toUpperCase(); } while (parties.has(code));
+    parties.set(code, { code, leader: u, members: new Map([[u, { username: u, ready: false }]]) });
+    touch(u, { party: code });
+    return sendJson(res, 200, { party: partyState(code) });
+  }
+  if (p === '/api/party/join' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const code = String(body.code || '').toUpperCase();
+    const party = parties.get(code);
+    if (!party) return sendJson(res, 404, { error: 'Party code not found' });
+    if (party.members.size >= 4 && !party.members.has(u)) return sendJson(res, 409, { error: 'Party full (4)' });
+    party.members.set(u, { username: u, ready: false }); touch(u, { party: code });
+    broadcast(code, 'party', partyState(code)); broadcastAll('presence', { online: presenceList() });
+    return sendJson(res, 200, { party: partyState(code) });
+  }
+  if (p === '/api/party/ready' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const party = parties.get(String(body.code || '').toUpperCase());
+    if (!u || !party || !party.members.has(u)) return sendJson(res, 404, { error: 'Not in party' });
+    party.members.get(u).ready = !!body.ready; touch(u, { ready: !!body.ready });
+    broadcast(party.code, 'party', partyState(party.code));
+    return sendJson(res, 200, { party: partyState(party.code) });
+  }
+  if (p === '/api/party/leave' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const party = parties.get(String(body.code || '').toUpperCase());
+    if (party && u) { party.members.delete(u);
+      if (party.members.size === 0) parties.delete(party.code);
+      else { if (party.leader === u) party.leader = [...party.members.keys()][0]; broadcast(party.code, 'party', partyState(party.code)); } }
+    if (u) touch(u, { party: null, ready: false });
+    return sendJson(res, 200, { ok: true });
+  }
+
+
+  if (p === '/api/match/queue' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const mode = ['solo', 'duos', 'squads'].includes(body.mode) ? body.mode : 'solo';
+    const teamSize = mode === 'squads' ? 4 : mode === 'duos' ? 2 : 1;
+    // already in a live match? hand it back (reconnect)
+    const existing = matches.get(playerMatch.get(u));
+    if (existing && existing.phase !== 'ended' && existing.players.has(u)) {
+      const meOld = existing.players.get(u);
+      if (existing.mode === mode && meOld.alive)
+        return sendJson(res, 200, { match: matchSnapshot(existing), you: u });
+      // dead, or queueing a different mode: leave the old match first
+      if (existing.phase === 'queue') existing.players.delete(u);
+      else if (meOld.alive) elimPlayer(existing, meOld, null, 'Left match');
+      playerMatch.delete(u);
+    }
+    let m = [...matches.values()].find(x => x.phase === 'queue' && x.mode === mode && x.players.size < MATCH_TOTAL);
+    if (!m) {
+      m = { id: 'M' + crypto.randomBytes(4).toString('hex').toUpperCase(), mode, teamSize,
+        phase: 'queue', createdAt: Date.now(), queueEndsAt: Date.now() + MATCH_QUEUE_MS,
+        stagingEndsAt: 0, jetcarEndsAt: 0, playStartAt: 0, players: new Map(), teamKeys: new Map(),
+        botCount: 0, botNames: [], lootSeed: crypto.randomBytes(4).readUInt32LE(0),
+        busAngle: Math.random() * Math.PI * 2, circle: genCircle(), winner: null, lastStormTick: 0 };
+      matches.set(m.id, m);
+    }
+    const teamKey = body.partyCode ? 'party:' + String(body.partyCode).toUpperCase() : 'solo:' + u;
+    if (!m.teamKeys.has(teamKey)) m.teamKeys.set(teamKey, m.teamKeys.size + 1);
+    m.players.set(u, { username: u, team: m.teamKeys.get(teamKey),
+      x: 1095, y: 2.4, z: 430, yaw: 0, pitch: 0, speed: 0, state: 'spawn', crouch: 0,
+      weapon: null, anim: 'idle', hp: 100, shield: 0, alive: true, knocked: false,
+      knockedHp: 100, elims: 0, placement: 0, lastStateAt: Date.now(), lastShotAt: 0, speedFlags: 0 });
+    playerMatch.set(u, m.id); touch(u, { room: m.id });
+    broadcastMatch(m, 'match');
+    return sendJson(res, 200, { match: matchSnapshot(m), you: u });
+  }
+  if (p === '/api/match/status') {
+    const u = authUser(req, {});
+    const m = matches.get(url.searchParams.get('matchId') || playerMatch.get(u));
+    if (!m) return sendJson(res, 404, { error: 'No match' });
+    return sendJson(res, 200, { match: matchSnapshot(m), you: u });
+  }
+  if (p === '/api/match/state' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const m = matches.get(body.matchId); const pl = m && m.players.get(u);
+    if (!pl) return sendJson(res, 404, { error: 'Not in match' });
+    const now = Date.now();
+    const x = +body.x, y = +body.y, z = +body.z;
+    if (![x, y, z].every(Number.isFinite)) return sendJson(res, 400, { error: 'Bad position' });
+    if (Math.hypot(x, z) > 1400 || y < -10 || y > 320)
+      return sendJson(res, 400, { error: 'Out of bounds', rejected: true });
+    const state = ['spawn', 'bus', 'fall', 'ground'].includes(body.state) ? body.state : 'ground';
+    const dt = Math.max(.05, (now - pl.lastStateAt) / 1000);
+    const dist = Math.hypot(x - pl.x, y - pl.y, z - pl.z);
+    const maxSpeed = state === 'bus' ? 90 : state === 'fall' ? 55 : 16;
+    if (dist > maxSpeed * dt + 12 && pl.alive) { // teleport/speed check (basic anti-cheat)
+      pl.speedFlags++;
+      if (pl.speedFlags === 5) audit('SERVER', 'speed-flags', u, 'Repeated impossible movement in ' + m.id);
+      return sendJson(res, 200, { ok: false, rejected: true, reason: 'speed',
+        x: pl.x, y: pl.y, z: pl.z });
+    }
+    pl.x = x; pl.y = y; pl.z = z; pl.state = state; pl.lastStateAt = now;
+    pl.yaw = +body.yaw || 0; pl.pitch = +body.pitch || 0;
+    pl.speed = Math.min(60, Math.abs(+body.speed || 0));
+    pl.crouch = Math.max(0, Math.min(1, +body.crouch || 0));
+    pl.weapon = typeof body.weapon === 'string' ? body.weapon.slice(0, 20) : null;
+    pl.anim = typeof body.anim === 'string' ? body.anim.slice(0, 20) : 'idle';
+    // bot damage happens on clients: accept reported hp/shield only downward
+    if (Number.isFinite(+body.hp)) pl.hp = Math.max(0, Math.min(pl.hp, +body.hp));
+    if (Number.isFinite(+body.shield)) pl.shield = Math.max(0, Math.min(100, +body.shield));
+    return sendJson(res, 200, { ok: true, hp: Math.round(pl.hp), shield: Math.round(pl.shield),
+      alive: pl.alive, knocked: pl.knocked });
+  }
+  if (p === '/api/match/shoot' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const m = matches.get(body.matchId); const shooter = m && m.players.get(u);
+    if (!shooter) return sendJson(res, 404, { error: 'Not in match' });
+    if (!shooter.alive || shooter.knocked) return sendJson(res, 200, { hit: false, reason: 'down' });
+    const w = WEAPON_TABLE[body.weapon];
+    if (!w) return sendJson(res, 400, { error: 'Unknown weapon' });
+    const now = Date.now();
+    if (now - shooter.lastShotAt < w.rate * 1000 * .8)
+      return sendJson(res, 200, { hit: false, reason: 'rate' });
+    shooter.lastShotAt = now;
+    const o = body.origin || {}, d = body.dir || {};
+    const dl = Math.hypot(+d.x || 0, +d.y || 0, +d.z || 0);
+    if (!dl || ![o.x, o.y, o.z].every(v => Number.isFinite(+v)))
+      return sendJson(res, 400, { error: 'Bad shot' });
+    if (Math.hypot(+o.x - shooter.x, +o.y - (shooter.y + 1.5), +o.z - shooter.z) > 8)
+      return sendJson(res, 200, { hit: false, reason: 'origin' });
+    const dir = { x: d.x / dl, y: d.y / dl, z: d.z / dl };
+    let best = null;
+    for (const t of m.players.values()) {
+      if (t === shooter || !t.alive || t.team === shooter.team) continue;
+      for (const part of [{ cy: t.y + 1.62, r: .38, head: true }, { cy: t.y + .95, r: .68, head: false }]) {
+        const ox = t.x - o.x, oy = part.cy - o.y, oz = t.z - o.z;
+        const tca = ox * dir.x + oy * dir.y + oz * dir.z;
+        if (tca < 0 || tca > w.range) continue;
+        const d2 = ox * ox + oy * oy + oz * oz - tca * tca;
+        if (d2 < part.r * part.r && (!best || tca < best.tca))
+          best = { target: t, tca, head: part.head };
+      }
+    }
+    broadcastMatch(m, 'matchShot', { matchId: m.id, by: u, weapon: body.weapon,
+      origin: { x: +o.x, y: +o.y, z: +o.z }, dir });
+    if (!best) return sendJson(res, 200, { hit: false });
+    const dmg = Math.round(w.dmg * (best.head ? 1.75 : 1));
+    damageMatchPlayer(m, best.target, dmg, shooter, body.weapon);
+    return sendJson(res, 200, { hit: true, target: best.target.username, head: best.head,
+      dmg, targetHp: Math.round(best.target.hp), targetAlive: best.target.alive,
+      targetKnocked: best.target.knocked });
+  }
+  if (p === '/api/match/revive' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const m = matches.get(body.matchId); const me = m && m.players.get(u);
+    const t = m && m.players.get(body.target);
+    if (!me || !t || !me.alive || me.knocked || !t.knocked || t.team !== me.team)
+      return sendJson(res, 400, { error: 'Cannot revive' });
+    if (Math.hypot(me.x - t.x, me.z - t.z) > 4) return sendJson(res, 400, { error: 'Too far' });
+    t.knocked = false; t.hp = 30; t.knockedHp = 100;
+    broadcastMatch(m, 'matchRevived', { matchId: m.id, username: t.username, by: u });
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/match/leave' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const m = matches.get(body.matchId || playerMatch.get(u));
+    if (m && u && m.players.has(u)) {
+      if (m.phase === 'queue') { m.players.delete(u); playerMatch.delete(u); }
+      else elimPlayer(m, m.players.get(u), null, 'Left match');
+      broadcastMatch(m, 'match');
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+
+  // ---- room join/move/chat/voice signaling (lobby + party rooms) ----
+  if (p === '/api/join' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const code = String(body.room || 'LOBBY').toUpperCase().slice(0, 12);
+    if (!roomPlayers.has(code)) roomPlayers.set(code, new Map());
+    const id = crypto.randomBytes(6).toString('hex');
+    const colors = ['#2dd4bf', '#fb923c', '#a78bfa', '#f472b6', '#facc15', '#38bdf8'];
+    roomPlayers.get(code).set(id, { id, username: u, x: 100 + Math.random() * 600, y: 100 + Math.random() * 400,
+      angle: 0, hp: 100, color: colors[roomPlayers.get(code).size % colors.length] });
+    touch(u, { room: code });
+    broadcast(code, 'state', roomState(code));
+    broadcast(code, 'chat', { from: 'SERVER', text: `${u} joined ${code}` });
+    broadcastAll('presence', { online: presenceList() });
+    return sendJson(res, 200, { playerId: id, room: code, state: roomState(code), online: presenceList() });
+  }
+  if (p === '/api/move' && req.method === 'POST') {
+    const body = await readBody(req);
+    const r = roomPlayers.get(body.room); const pl = r && r.get(body.playerId);
+    if (!pl) return sendJson(res, 404, { error: 'Not in room' });
+    pl.x = Math.max(0, Math.min(800, body.x)); pl.y = Math.max(0, Math.min(600, body.y)); pl.angle = body.angle || 0;
+    broadcast(body.room, 'state', roomState(body.room));
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/chat' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    broadcast(body.room || 'LOBBY', 'chat', { from: u, text: String(body.text || '').slice(0, 200) });
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/signal' && req.method === 'POST') { // WebRTC voice signaling relay
+    const body = await readBody(req);
+    const msg = `event: signal\ndata: ${JSON.stringify({ from: body.from, kind: body.kind, data: body.data })}\n\n`;
+    for (const c of clients) if (c.room === body.room && c.playerId === body.to) c.res.write(msg);
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/report' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    moderation.reports.unshift({ id: 'R' + Date.now(), by: u, target: String(body.target || ''), reason: String(body.reason || ''), at: Date.now(), status: 'open' });
+    save(MOD_FILE, moderation); audit(u, 'report', body.target, body.reason);
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/appeal' && req.method === 'POST') {
+    const body = await readBody(req);
+    moderation.appeals.unshift({ id: 'A' + Date.now(), username: String(body.username || ''), text: String(body.text || '').slice(0, 500), at: Date.now(), status: 'pending', notes: [] });
+    save(MOD_FILE, moderation);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // ---- SSE live stream ----
+  if (p === '/api/events') {
+    const room = url.searchParams.get('room') || 'LOBBY';
+    const playerId = url.searchParams.get('playerId');
+    const username = url.searchParams.get('username') || '';
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const client = { res, room, playerId, username }; clients.add(client);
+    res.write(`event: state\ndata: ${JSON.stringify(roomState(room))}\n\n`);
+    res.write(`event: presence\ndata: ${JSON.stringify({ online: presenceList() })}\n\n`);
+    if (parties.has(room)) res.write(`event: party\ndata: ${JSON.stringify(partyState(room))}\n\n`);
+    if (matches.has(room)) res.write(`event: match\ndata: ${JSON.stringify(matchSnapshot(matches.get(room)))}\n\n`);
+    const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+    req.on('close', () => { clearInterval(ping); clients.delete(client);
+      const r = roomPlayers.get(room);
+      if (r && r.has(playerId)) { const name = r.get(playerId).username; r.delete(playerId);
+        broadcast(room, 'state', roomState(room)); broadcast(room, 'chat', { from: 'SERVER', text: `${name} left` }); }
+    });
+    return;
+  }
+
+  // ---- Admin HQ (real): login Owner/Kai PIN + admin key, then data auto from DB ----
+  if (p === '/api/admin/login' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (body.adminKey !== ADMIN_KEY) return sendJson(res, 401, { error: 'Bad admin key' });
+    let admin = null;
+    if (body.role === 'Owner' && body.pin === OWNER_PIN) admin = { role: 'Owner', name: "Marke'" };
+    if (body.role === 'Kai Admin' && body.pin === KAI_PIN) admin = { role: 'Kai Admin', name: 'Kai' };
+    if (!admin) return sendJson(res, 401, { error: 'Wrong role PIN' });
+    const token = crypto.randomBytes(16).toString('hex'); adminSessions.set(token, admin);
+    audit(admin.name, 'admin-login', admin.role, '');
+    return sendJson(res, 200, { adminToken: token, admin });
+  }
+  if (p.startsWith('/api/admin/')) {
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    const admin = authAdmin(req, body);
+    if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
+    if (p === '/api/admin/overview') return sendJson(res, 200, {
+      accounts: Object.values(accounts).map(publicAccount), reports: moderation.reports,
+      appeals: moderation.appeals, audit: moderation.audit, online: presenceList(),
+      parties: [...parties.keys()].map(partyState),
+      matches: [...matches.values()].map(m => ({ id: m.id, mode: m.mode, phase: m.phase, real: m.players.size, bots: m.botCount, winner: m.winner })) });
+    if (p === '/api/admin/accounts') return sendJson(res, 200, { accounts: Object.values(accounts).map(publicAccount) });
+    if (p === '/api/admin/reports') return sendJson(res, 200, { reports: moderation.reports });
+    if (p === '/api/admin/appeals') return sendJson(res, 200, { appeals: moderation.appeals });
+    if (p === '/api/admin/audit') return sendJson(res, 200, { audit: moderation.audit });
+    if (p === '/api/admin/ban' && req.method === 'POST') {
+      const a = findAccount(body.username); if (!a) return sendJson(res, 404, { error: 'No account' });
+      a.banned = !!body.banned; a.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
+      save(ACCOUNTS_FILE, accounts); audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
+      return sendJson(res, 200, { ok: true, account: publicAccount(a) });
+    }
+    if (p === '/api/admin/warn' && req.method === 'POST') {
+      const a = findAccount(body.username); if (!a) return sendJson(res, 404, { error: 'No account' });
+      a.warnings = (a.warnings || 0) + 1; save(ACCOUNTS_FILE, accounts);
+      audit(admin.name, 'warn', a.username, body.reason || '');
+      return sendJson(res, 200, { ok: true, account: publicAccount(a) });
+    }
+    if (p === '/api/admin/report/resolve' && req.method === 'POST') {
+      const r = moderation.reports.find(x => x.id === body.id); if (!r) return sendJson(res, 404, { error: 'No report' });
+      r.status = body.status === 'confirmed' ? 'confirmed' : 'dismissed'; r.resolvedBy = admin.name;
+      save(MOD_FILE, moderation); audit(admin.name, 'report-' + r.status, r.target, r.reason);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/appeal/note' && req.method === 'POST') {
+      const a = moderation.appeals.find(x => x.id === body.id); if (!a) return sendJson(res, 404, { error: 'No appeal' });
+      a.notes = a.notes || []; a.notes.push({ by: admin.name, text: String(body.text || '').slice(0, 300), at: Date.now() });
+      save(MOD_FILE, moderation); audit(admin.name, 'appeal-note', a.username, '');
+      return sendJson(res, 200, { ok: true, appeal: a });
+    }
+    if (p === '/api/admin/appeal/decide' && req.method === 'POST') {
+      const ap = moderation.appeals.find(x => x.id === body.id); if (!ap) return sendJson(res, 404, { error: 'No appeal' });
+      const a = findAccount(ap.username);
+      if (body.approve) {
+        ap.status = 'approved';
+        if (a) { a.banned = false; a.banReason = null; a.xp += 500; a.gift = 'Second Chance Wings + 500 XP'; save(ACCOUNTS_FILE, accounts); }
+        audit(admin.name, 'appeal-approved+gift', ap.username, 'Unbanned + Second Chance Wings + 500 XP');
+      } else {
+        ap.status = 'denied'; audit(admin.name, 'appeal-denied', ap.username, body.reason || 'Stays banned');
+      }
+      ap.decidedBy = admin.name; save(MOD_FILE, moderation);
+      return sendJson(res, 200, { ok: true, appeal: ap, account: a ? publicAccount(a) : null });
+    }
+  }
+
+  sendJson(res, 404, { error: 'Not found' });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`CIRCLE ROYALE REAL Step 2: http://localhost:${PORT} (host ${HOST}, ${IS_PROD ? 'production' : 'local'}, data ${DATA})`);
+  console.log(`Game: http://localhost:${PORT}/game.html   Admin HQ: http://localhost:${PORT}/admin.html`);
+  console.log('Second tab = second real player. Same Wi-Fi: http://<this-PC-IP>:' + PORT);
+});

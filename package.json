@@ -1,0 +1,14 @@
+{
+  "dependencies": {},
+  "description": "CIRCLE ROYALE real game: accounts, lobby, party, chat, voice, Admin HQ, real match sync (hosting prepared, not published)",
+  "main": "server.js",
+  "name": "circle-royale-real",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js && node test-match.js"
+  },
+  "version": "0.3.0-prep",
+  "engines": {
+    "node": ">=18"
+  }
+}

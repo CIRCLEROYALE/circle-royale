@@ -1,0 +1,143 @@
+// Step 2 test: two simulated real clients in one server match.
+// Short phase timers via env so the whole flow runs in seconds.
+const { spawn } = require('child_process');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const PORT = 3108, BASE = `http://localhost:${PORT}`;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-match-'));
+const env = { ...process.env, PORT, DATA_DIR: dataDir, ADMIN_KEY: 'test-key',
+  OWNER_PIN: '1111', KAI_PIN: '2222',
+  MATCH_QUEUE_MS: '700', MATCH_STAGING_MS: '700', MATCH_JETCAR_MS: '700' };
+const srv = spawn('node', ['server.js'], { cwd: __dirname, env });
+let pass = 0, fail = 0;
+function check(name, ok, extra) { console.log((ok ? 'PASS' : 'FAIL') + ' ' + name + (extra ? ' — ' + extra : '')); ok ? pass++ : fail++; }
+async function api(p, body, token) {
+  const r = await fetch(BASE + p, { method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+function sse(room, username, events) {
+  const ctrl = new AbortController();
+  fetch(`${BASE}/api/events?room=${room}&playerId=net-${username}&username=${username}`, { signal: ctrl.signal })
+    .then(async r => { const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      while (true) { const { done, value } = await reader.read(); if (done) break;
+        buf += dec.decode(value); let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) { const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          const ev = (chunk.match(/event: (\w+)/) || [])[1];
+          const data = (chunk.match(/data: (.*)/s) || [])[1];
+          if (ev && data) { try { events.push({ ev, data: JSON.parse(data) }); } catch {} } } } }).catch(() => {});
+  return ctrl;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  await sleep(700);
+  try {
+    const a = await api('/api/register', { username: 'MatchA', pin: '1234' });
+    const b = await api('/api/register', { username: 'MatchB', pin: '5678' });
+    check('register both', a.status === 200 && b.status === 200);
+
+    const qa = await api('/api/match/queue', { mode: 'solo' }, a.body.token);
+    const qb = await api('/api/match/queue', { mode: 'solo' }, b.body.token);
+    check('same match room', qa.body.match.matchId === qb.body.match.matchId, qa.body.match.matchId);
+    check('queue phase, 2 real', qa.body.match.phase === 'queue' && qb.body.match.realCount === 2);
+    check('shared loot seed + Jetcar route',
+      qa.body.match.lootSeed === qb.body.match.lootSeed &&
+      qa.body.match.busAngle === qb.body.match.busAngle);
+    const mid = qa.body.match.matchId;
+
+    const evB = []; const ctrlB = sse(mid, 'MatchB', evB);
+    await sleep(900); // queue 700ms -> staging + bot-fill
+    let st = await api('/api/match/status?matchId=' + mid, null, a.body.token);
+    check('30s rule (shortened): bot-fill to 100', st.body.match.phase === 'staging' &&
+      st.body.match.botCount === 98 && st.body.match.realCount === 2,
+      st.body.match.phase + ' bots=' + st.body.match.botCount);
+    check('bot names generated', st.body.match.botNames.length === 98);
+
+    // staging positions near Staging Isle spawn (1095,430)
+    await api('/api/match/state', { matchId: mid, x: 1092, y: 2.4, z: 430, yaw: 1.5, speed: 0, state: 'spawn', hp: 100, shield: 0 }, a.body.token);
+    await api('/api/match/state', { matchId: mid, x: 1098, y: 2.4, z: 430, yaw: -1.5, speed: 0, state: 'spawn', hp: 100, shield: 0 }, b.body.token);
+    await sleep(450);
+    check('B sees A position via SSE snapshot', evB.some(e => e.ev === 'match' &&
+      e.data.players.some(p => p.username === 'MatchA' && Math.round(p.x) === 1092)));
+
+    const tp = await api('/api/match/state', { matchId: mid, x: 0, y: 2, z: 0, state: 'ground', hp: 100 }, a.body.token);
+    check('teleport rejected (speed validation)', tp.body.rejected === true);
+
+    await sleep(1600); // staging+jetcar -> play
+    st = await api('/api/match/status?matchId=' + mid, null, a.body.token);
+    check('Jetcar -> play phase', st.body.match.phase === 'play', st.body.match.phase);
+    check('server circle present', st.body.match.circle && st.body.match.circle.cur.r > 800 &&
+      st.body.match.circle.next.r === 555);
+
+    // storm: both still at Staging Isle, outside first circle -> server dps
+    await api('/api/match/state', { matchId: mid, x: 1092, y: 2.4, z: 430, state: 'ground', hp: 100, shield: 0 }, a.body.token);
+    await sleep(1300);
+    st = await api('/api/match/status?matchId=' + mid, null, a.body.token);
+    const pa = st.body.match.players.find(p => p.username === 'MatchA');
+    check('storm damage server-side', pa.hp < 100, 'hp=' + pa.hp);
+
+    // shooting: A shoots B (6m east), server ray validation
+    const miss = await api('/api/match/shoot', { matchId: mid, weapon: 'ar',
+      origin: { x: 1092, y: 3.9, z: 430 }, dir: { x: 0, y: 0, z: 1 } }, a.body.token);
+    check('miss validated as miss', miss.body.hit === false);
+    await sleep(200);
+    let hit;
+    for (let i = 0; i < 9; i++) {
+      hit = await api('/api/match/shoot', { matchId: mid, weapon: 'ar',
+        origin: { x: 1092, y: 3.9, z: 430 }, dir: { x: 1, y: 0, z: 0 } }, a.body.token);
+      if (i === 0) check('hit validated, dmg capped', hit.body.hit === true && hit.body.dmg <= 27,
+        JSON.stringify(hit.body));
+      await sleep(160);
+      if (hit.body.targetAlive === false) break;
+    }
+    check('elim server-side', hit.body.targetAlive === false, JSON.stringify(hit.body));
+    await sleep(400);
+    check('B got elim event', evB.some(e => e.ev === 'matchElim' && e.data.username === 'MatchB' && e.data.by === 'MatchA'));
+    check('B got hit events', evB.some(e => e.ev === 'matchHit' && e.data.username === 'MatchB'));
+    const meA = await api('/api/me', null, a.body.token);
+    check('elim credited to account', meA.body.account.elims >= 1 && meA.body.account.matches === 1,
+      JSON.stringify(meA.body.account));
+
+
+    // duos: knocked + revive server-side
+    const c = await api('/api/register', { username: 'MatchC', pin: '9999' });
+    const party = await api('/api/party/create', {}, a.body.token);
+    await api('/api/party/join', { code: party.body.party.code }, b.body.token);
+    // B is dead in match 1; queue duos fresh (new mode = new match)
+    const qd1 = await api('/api/match/queue', { mode: 'duos', partyCode: party.body.party.code }, a.body.token);
+    const qd2 = await api('/api/match/queue', { mode: 'duos', partyCode: party.body.party.code }, b.body.token);
+    const qd3 = await api('/api/match/queue', { mode: 'duos' }, c.body.token);
+    const mid2 = qd1.body.match.matchId;
+    check('duos same match, party same team', mid2 === qd2.body.match.matchId && mid2 === qd3.body.match.matchId &&
+      qd3.body.match.players.find(p => p.username === 'MatchA').team ===
+      qd3.body.match.players.find(p => p.username === 'MatchB').team &&
+      qd3.body.match.players.find(p => p.username === 'MatchC').team !==
+      qd3.body.match.players.find(p => p.username === 'MatchA').team);
+    await sleep(2400); // queue+staging+jetcar -> play
+    await api('/api/match/state', { matchId: mid2, x: 1092, y: 2.4, z: 430, state: 'ground', hp: 100, shield: 0 }, a.body.token);
+    await api('/api/match/state', { matchId: mid2, x: 1094, y: 2.4, z: 430, state: 'ground', hp: 100, shield: 0 }, b.body.token);
+    await api('/api/match/state', { matchId: mid2, x: 1098, y: 2.4, z: 430, state: 'ground', hp: 100, shield: 0 }, c.body.token);
+    let kh;
+    for (let i = 0; i < 9; i++) {
+      kh = await api('/api/match/shoot', { matchId: mid2, weapon: 'ar',
+        origin: { x: 1098, y: 3.9, z: 430 }, dir: { x: -1, y: 0, z: 0 } }, c.body.token);
+      await sleep(160);
+      if (kh.body.targetKnocked) break;
+    }
+    // C's ray passes B first (1094) — B is the one knocked; either way a teammate is down
+    check('knocked instead of elim (teammate alive)', kh.body.targetKnocked === true && kh.body.targetAlive === true,
+      JSON.stringify(kh.body));
+    const downed = kh.body.target;
+    const reviver = downed === 'MatchA' ? b : a;
+    const rv = await api('/api/match/revive', { matchId: mid2, target: downed }, reviver.body.token);
+    check('teammate revive server-side', rv.body.ok === true, JSON.stringify(rv.body));
+
+    const adm = await api('/api/admin/login', { role: 'Owner', pin: '1111', adminKey: 'test-key' });
+    const ov = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('HQ sees live match', ov.body.matches && ov.body.matches.some(m => m.id === mid && m.real === 2 && m.bots === 98) && ov.body.matches.length >= 2);
+    ctrlB.abort();
+  } catch (e) { console.error(e); fail++; }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true });
+  process.exit(fail ? 1 : 0);
+})();

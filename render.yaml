@@ -1,0 +1,24 @@
+# CIRCLE ROYALE — Render blueprint (PREPARED ONLY, not deployed)
+# Free web service. Note: free tier sleeps when idle and its disk is
+# EPHEMERAL — accounts in data/ reset on restart unless you add a
+# paid persistent disk (then set DATA_DIR=/var/data). See HOSTING.md.
+services:
+  - type: web
+    name: circle-royale
+    runtime: node
+    plan: free
+    buildCommand: echo "zero dependencies, nothing to build"
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OWNER_PIN
+        sync: false   # set in Render dashboard, never in git
+      - key: KAI_PIN
+        sync: false
+      - key: ADMIN_KEY
+        sync: false
+      # Uncomment ONLY with a persistent disk mounted at /var/data:
+      # - key: DATA_DIR
+      #   value: /var/data

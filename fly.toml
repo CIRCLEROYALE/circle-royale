@@ -1,0 +1,35 @@
+# CIRCLE ROYALE — Fly.io config (PREPARED ONLY, not deployed)
+# Needs a Fly account + payment method on file (Mom's, with her yes).
+# Persistent accounts need a volume: fly volumes create cr_data --size 1
+app = "circle-royale"
+primary_region = "iad"
+
+[build]
+  builder = "paketobuildpacks/builder:base"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  DATA_DIR = "/data"
+
+[[mounts]]
+  source = "cr_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

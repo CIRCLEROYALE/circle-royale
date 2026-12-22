@@ -1,0 +1,114 @@
+// Automated test: two real clients + Admin HQ against a throwaway server/data.
+const { spawn } = require('child_process');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const PORT = 3107, BASE = `http://localhost:${PORT}`;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-real-'));
+const env = { ...process.env, PORT, DATA_DIR: dataDir, ADMIN_KEY: 'test-key', OWNER_PIN: '1111', KAI_PIN: '2222' };
+const srv = spawn('node', ['server.js'], { cwd: __dirname, env });
+let pass = 0, fail = 0;
+function check(name, ok) { console.log((ok ? 'PASS' : 'FAIL') + ' ' + name); ok ? pass++ : fail++; }
+async function api(p, body, token) {
+  const r = await fetch(BASE + p, { method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+function sse(room, playerId, username, events) {
+  const ctrl = new AbortController();
+  fetch(`${BASE}/api/events?room=${room}&playerId=${playerId}&username=${username}`, { signal: ctrl.signal })
+    .then(async r => { const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      while (true) { const { done, value } = await reader.read(); if (done) break;
+        buf += dec.decode(value); let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) { const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          const ev = (chunk.match(/event: (\w+)/) || [])[1];
+          const data = (chunk.match(/data: (.*)/s) || [])[1];
+          if (ev && data) events.push({ ev, data: JSON.parse(data) }); } } }).catch(() => {});
+  return ctrl;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  await sleep(700);
+  try {
+    const game = await fetch(BASE + '/game.html'); const gt = await game.text();
+    check('game.html served', game.status === 200 && gt.length > 1000000);
+    const adminPage = await fetch(BASE + '/admin.html');
+    check('admin.html served', adminPage.status === 200);
+
+    const bad = await api('/api/register', { username: 'admin', pin: '1234' });
+    check('inappropriate exact message', bad.body.error === 'No inappropiate name please make another username');
+    const a = await api('/api/register', { username: 'MarkeTest', pin: '1234' });
+    check('register A', a.status === 200 && !!a.body.token);
+    const dup = await api('/api/register', { username: 'marketest', pin: '9999' });
+    check('taken exact message', dup.body.error === 'Username taken.');
+    const b = await api('/api/register', { username: 'KaiTest', pin: '5678' });
+    check('register B', b.status === 200);
+    const login = await api('/api/login', { username: 'MarkeTest', pin: '1234' });
+    check('login A', login.status === 200);
+
+    const ja = await api('/api/join', { room: 'LOBBY' }, a.body.token);
+    const jb = await api('/api/join', { room: 'LOBBY' }, b.body.token);
+    check('both join lobby', !!ja.body.playerId && !!jb.body.playerId);
+    const pres = await api('/api/presence');
+    check('presence shows both', pres.body.online.length >= 2);
+
+    const evB = []; const ctrlB = sse('LOBBY', jb.body.playerId, 'KaiTest', evB);
+    await sleep(300);
+    await api('/api/move', { room: 'LOBBY', playerId: ja.body.playerId, x: 500, y: 200, angle: 0 }, a.body.token);
+    await api('/api/chat', { room: 'LOBBY', text: 'hello real lobby' }, a.body.token);
+    await api('/api/signal', { room: 'LOBBY', from: ja.body.playerId, to: jb.body.playerId, kind: 'offer', data: { sdp: 'test' } }, a.body.token);
+    await sleep(500);
+    check('B saw A move', evB.some(e => e.ev === 'state' && e.data.players.some(p => p.username === 'MarkeTest' && p.x === 500)));
+    check('B saw A chat', evB.some(e => e.ev === 'chat' && e.data.text === 'hello real lobby'));
+    check('B got voice signal', evB.some(e => e.ev === 'signal' && e.data.kind === 'offer'));
+    ctrlB.abort();
+
+    const party = await api('/api/party/create', {}, a.body.token);
+    check('party code created', !!party.body.party.code);
+    const join = await api('/api/party/join', { code: party.body.party.code }, b.body.token);
+    check('B joins party', join.body.party.members.length === 2);
+    const ready = await api('/api/party/ready', { code: party.body.party.code, ready: true }, b.body.token);
+    check('ready up', ready.body.party.members.find(m => m.username === 'KaiTest').ready === true);
+
+    await api('/api/report', { target: 'KaiTest', reason: 'test report' }, a.body.token);
+    await api('/api/appeal', { username: 'KaiTest', text: 'please unban test' });
+
+    const badAdmin = await api('/api/admin/login', { role: 'Owner', pin: '0000', adminKey: 'test-key' });
+    check('bad admin PIN rejected', badAdmin.status === 401);
+    const adm = await api('/api/admin/login', { role: 'Owner', pin: '1111', adminKey: 'test-key' });
+    check('owner admin login', adm.status === 200 && !!adm.body.adminToken);
+    const ov = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('HQ auto accounts=2', ov.body.accounts.length === 2);
+    check('HQ auto report+appeal', ov.body.reports.length === 1 && ov.body.appeals.length === 1);
+
+    await api('/api/admin/ban', { username: 'KaiTest', banned: true, reason: 'test ban' }, adm.body.adminToken);
+    const bannedLogin = await api('/api/login', { username: 'KaiTest', pin: '5678' });
+    check('banned cannot login', bannedLogin.status === 403);
+    const apId = ov.body.appeals[0].id;
+    await api('/api/admin/appeal/note', { id: apId, text: 'Kai: looks fine' }, adm.body.adminToken);
+    const decide = await api('/api/admin/appeal/decide', { id: apId, approve: true }, adm.body.adminToken);
+    check('appeal approve unban+gift', decide.body.account.banned === false && /Second Chance Wings/.test(decide.body.account.gift) && decide.body.account.xp === 500);
+    const relogin = await api('/api/login', { username: 'KaiTest', pin: '5678' });
+    check('unbanned can login', relogin.status === 200);
+    const ov2 = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('audit logged', ov2.body.audit.length >= 4);
+
+    // v2.8 account separation: logout kills the session for real,
+    // the other account is untouched, re-login is a fresh session
+    const meBefore = await api('/api/me', null, login.body.token);
+    check('me before logout', meBefore.status === 200 && meBefore.body.account.username === 'MarkeTest');
+    const lo = await api('/api/logout', {}, login.body.token);
+    check('logout ok', lo.status === 200 && lo.body.ok === true);
+    const meAfter = await api('/api/me', null, login.body.token);
+    check('session dead after logout (no auto-login)', meAfter.status === 401);
+    const meOther = await api('/api/me', null, relogin.body.token);
+    check('other account session untouched', meOther.status === 200 && meOther.body.account.username === 'KaiTest');
+    const presAfter = await api('/api/presence');
+    check('presence cleared on logout', !presAfter.body.online.some(p => p.username === 'MarkeTest'));
+    const reloginA = await api('/api/login', { username: 'MarkeTest', pin: '1234' });
+    check('re-login after logout works, own account', reloginA.status === 200 &&
+      reloginA.body.account.username === 'MarkeTest' && reloginA.body.token !== login.body.token);
+  } catch (e) { console.error(e); fail++; }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true });
+  process.exit(fail ? 1 : 0);
+})();
