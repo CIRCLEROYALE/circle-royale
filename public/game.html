@@ -446,7 +446,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
     <button class="btn" id="goLobbyBtn">GO TO LOBBY</button>
     <button class="btn blue" id="whatsNewBtn">SEE WHAT'S NEW</button>
   </div>
-  <div class="bootmsg" id="hubFoot" style="font-size:13px;opacity:.9">CIRCLE ROYALE v2.9.0 • Cinderhaven Isle • Mouse, keyboard or controller</div>
+  <div class="bootmsg" id="hubFoot" style="font-size:13px;opacity:.9">CIRCLE ROYALE v2.9.1 • Cinderhaven Isle • Mouse, keyboard or controller</div>
 </div>
 <div id="account" class="screen">
   <div class="logo" style="font-size:min(9vw,64px)"><span class="og">CIRCLE</span> ROYALE</div>
@@ -529,7 +529,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <button class="btn" id="playBtn">PLAY!</button>
     </div>
   </div>
-  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v2.9.0 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
+  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v2.9.1 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
   <div class="panel" id="modePanel"><div class="card">
     <h2>SELECT MODE</h2>
     <div class="modeGrid">
@@ -569,8 +569,8 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <li><b>Rearrange your loadout</b> in inventory (Tab): drag items between slots, click to pick up / place, arrows + Enter, or press 1–5. Gun in slot 3, grenades in slot 1, heals anywhere — number keys and controller bumpers follow your order.</li>
       <li><b>Controller reload:</b> tap <b>□</b> (PlayStation) / <b>X</b> (Xbox) to reload, <b>hold</b> it to loot / interact / revive.</li>
       <li><b>Middle mouse or X</b> ping — mark enemies, loot or "go here" for Kai. The marker shows on the map too.</li>
-      <li><b>Invite a friend</b> from the Friends panel to play Duos — they follow you everywhere. No invite = Solo. Kai is on Marke's friends list; other accounts and guests start with their own empty list and can add Kai from the player directory in 👥 FRIENDS → ADD.</li>
-      <li><b>Friends:</b> 👥 FRIENDS in the lobby — search any username, send/accept requests, invite friends to your party (up to a full squad), or add recent players from your last matches. Friends are per-account: logging out clears Kai, your party and your friends list, and a different account or guest starts fresh. The ADD tab is the player directory — those players are not your friends until a request is accepted.</li>
+      <li><b>Invite a friend</b> from the Friends panel to play Duos — they follow you everywhere. No invite = Solo. Kai is never auto-added — search Kai in 👥 FRIENDS → ADD and add him like a real player.</li>
+      <li><b>Friends:</b> 👥 FRIENDS in the lobby — search any username, send/accept requests, invite friends to your party (up to a full squad), or add recent players from your last matches. Friends are per-account: logging out clears Kai, your party and your friends list, and a different account or guest starts fresh. ADD searches real server accounts only — no bots. They become friends only if they accept.</li>
       <li><b>Ask your team:</b> hold <b>X</b> (controller hold D-pad ↑) for the request wheel — ammo, heals, shield, grenades — or quick keys <b>Z / H / J</b>. Teammates bring it and drop it at your feet. When they ask you, press <b>F</b> to share.</li>
       <li><b>Horses:</b> 🐴 at Harvest Hollow and farms — <b>E</b> mount/dismount, WASD ride, <b>Shift</b> gallop (stamina), <b>Space</b> jump. No riding indoors. Kai and bots ride too.</li>
       <li><b>Downed?</b> Your teammate judges the fight: enemies close = they clear them first, safe = instant revive, then heals. Listen for the callout.</li>
@@ -7650,7 +7650,7 @@ function applyAccountData(d){
    Owner account, removable like any friend). Every other account
    and every guest starts with an empty friends list — no Kai row,
    no seeded requests, no inherited badge count. Kai still exists
-   in the ADD player directory for everyone, clearly labeled as
+   in ADD search as a real admin entry, clearly labeled as
    not-your-friend until a request is accepted. */
 function isOwnerAccount(){
  return !!(G.profile&&!G.profile.guest&&
@@ -7673,14 +7673,10 @@ function applyAccountFriendsMigration(){
    G.friends.in=G.friends.in.filter(function(n){
     return n!=="EmberFox"&&n!=="MapleMoss"});
  }
- if(isOwnerAccount()&&!G.friends.kaiSeeded){
-  G.friends.kaiSeeded=true;
-  if(G.friends.list.indexOf("Kai")<0)G.friends.list.unshift("Kai");
-  G.friends.in=G.friends.in.filter(function(n){return n!=="Kai"});
-  G.friends.out=G.friends.out.filter(function(n){return n!=="Kai"});
-  G.friends.blocked=G.friends.blocked.filter(function(n){
-   return n!=="Kai"});
- }
+ if(!G.friends.kaiSeeded){G.friends.kaiSeeded=true;
+  /* v2.9.1: Kai is NOT auto-added to anyone. Remove the old
+     auto-seed once; add Kai for real via FRIENDS -> ADD search. */
+  G.friends.list=G.friends.list.filter(function(n){return n!=="Kai"})}
  /* Kai can only be in the party of an account he's friends with */
  if(!kaiIsFriend()){G.partyKai=false;G.invitePending=false}
 }
@@ -21216,14 +21212,40 @@ function ensureFriendsVoice(){
  if(typeof applyAccountFriendsMigration==="function")
   applyAccountFriendsMigration();
 }
-function dirLevel(name){return 3+fvHash("lvl:"+name)%38}
+
+/* ===== v2.9.1 REAL FRIENDS: server accounts only, no bot directory ===== */
+var SERVER_FRIENDS={results:[],meta:{},lastQ:null,loading:false,synced:false};
+function serverToken(){return window.__serverSession&&window.__serverSession.token}
+function friendsApi(path,body){return fetch(path,{method:body?"POST":"GET",
+ headers:{"Content-Type":"application/json",Authorization:"Bearer "+serverToken()},
+ body:body?JSON.stringify(body):undefined}).then(function(r){return r.json()})}
+function applyFriendsState(st){if(!st)return;ensureFriendsVoice();
+ function names(a){return (a||[]).map(function(x){SERVER_FRIENDS.meta[x.username]=x;return x.username})}
+ G.friends.list=names(st.friends);G.friends.in=names(st.incoming);
+ G.friends.out=names(st.outgoing);G.friends.blocked=names(st.blocked);
+ SERVER_FRIENDS.synced=true;saveGame();refreshFriendsBadge();}
+function syncServerFriends(){if(!serverToken())return Promise.resolve(false);
+ return friendsApi("/api/friends").then(function(st){applyFriendsState(st);return true}).catch(function(){return false})}
+function searchServerFriends(q){if(!serverToken()||SERVER_FRIENDS.loading)return;
+ SERVER_FRIENDS.loading=true;SERVER_FRIENDS.lastQ=q;
+ friendsApi("/api/friends/search?q="+encodeURIComponent(q)).then(function(r){
+  SERVER_FRIENDS.loading=false;SERVER_FRIENDS.results=r.results||[];
+  SERVER_FRIENDS.results.forEach(function(x){SERVER_FRIENDS.meta[x.username]=x});
+  renderFriends();}).catch(function(){SERVER_FRIENDS.loading=false;renderFriends()})}
+function serverFriendAction(action,name,okMsg){
+ friendsApi("/api/friends/"+action,{username:name}).then(function(r){
+  if(r.error){toast(r.error,3400);return}
+  if(r.state)applyFriendsState(r.state);
+  if(okMsg)toast(okMsg,3600);SFX.powerup();SERVER_FRIENDS.lastQ=null;renderFriends();
+ }).catch(function(){toast("Server unreachable — friend action not saved",3600)})}
+function dirLevel(name){var m=SERVER_FRIENDS.meta[name];return m?m.level:(name==="Kai"?17:1)}
 function dirStatus(name){
- if(name==="Kai")return G.partyKai?"party":"lobby";
- if((G.partyFriends||[]).indexOf(name)>=0)return "party";
+ if((G.partyFriends||[]).indexOf(name)>=0||(name==="Kai"&&G.partyKai))return "party";
  if(G.partyInvites&&G.partyInvites[name])return "invited";
- var bucket=Math.floor(Date.now()/600000); /* statuses drift every ~10 min */
- var h=fvHash("st:"+name+":"+bucket)%100;
- return h<45?"lobby":h<80?"match":"offline";
+ var m=SERVER_FRIENDS.meta[name];
+ if(m)return m.online?"lobby":"offline";
+ if(name==="Kai")return "lobby";
+ return "offline";
 }
 function statusText(st){
  return st==="party"?"In your party":st==="invited"?"Invite pending…":
@@ -21244,12 +21266,11 @@ function relation(name){
  return "none";
 }
 function searchFriends(q){
- q=String(q||"").trim().toLowerCase();
- var all=["Kai"].concat(safeArr(typeof BOT_NAMES!=="undefined"?BOT_NAMES:[])
-  .filter(function(n){return !isBannedName(n)}));
- if(!q)return all.filter(function(n){
-  return relation(n)==="none"&&dirStatus(n)==="lobby"}).slice(0,12);
- return all.filter(function(n){return n.toLowerCase().indexOf(q)>=0}).slice(0,20);
+ q=String(q||"").trim();
+ if(!serverToken()||q.length<2)return [];
+ if(SERVER_FRIENDS.lastQ!==q&&!SERVER_FRIENDS.loading)
+  setTimeout(function(){searchServerFriends(q)},250);
+ return SERVER_FRIENDS.results.map(function(x){return x.username});
 }
 function refreshFriendsBadge(){
  var b=$("friendsBadge");if(!b)return;
@@ -21260,6 +21281,7 @@ function refreshFriendsBadge(){
 /* ---------- friend actions ---------- */
 var _reqTimers={};
 function sendFriendRequest(name){
+ if(serverToken()){serverFriendAction("request",name,"Friend request sent to "+name);return}
  ensureFriendsVoice();
  var rel=relation(name);
  if(rel==="self"){toast("That's you!",2400);return false}
@@ -21293,11 +21315,13 @@ function maybeAcceptRequest(name){
  renderFriends();refreshFriendsBadge();
 }
 function cancelRequest(name){
+ if(serverToken()){serverFriendAction("cancel",name,"Request to "+name+" cancelled");return}
  G.friends.out=G.friends.out.filter(function(n){return n!==name});
  clearTimeout(_reqTimers[name]);saveGame();SFX.click();
  toast("Request to "+name+" cancelled",2400);renderFriends();
 }
 function acceptRequest(name){
+ if(serverToken()){serverFriendAction("accept",name,name+" is now your friend");return}
  G.friends.in=G.friends.in.filter(function(n){return n!==name});
  if(G.friends.list.indexOf(name)<0)G.friends.list.push(name);
  saveGame();SFX.powerup();
@@ -21305,11 +21329,13 @@ function acceptRequest(name){
  renderFriends();refreshFriendsBadge();
 }
 function declineRequest(name){
+ if(serverToken()){serverFriendAction("decline",name,"Declined "+name);return}
  G.friends.in=G.friends.in.filter(function(n){return n!==name});
  saveGame();SFX.click();toast("Declined "+name,2400);
  renderFriends();refreshFriendsBadge();
 }
 function removeFriend(name){
+ if(serverToken()){serverFriendAction("remove",name,"Removed "+name);return}
  G.friends.list=G.friends.list.filter(function(n){return n!==name});
  if(name==="Kai"&&(G.partyKai||G.invitePending)){
   G.partyKai=false;G.invitePending=false;hideKaiLobbyVisual();
@@ -21319,6 +21345,7 @@ function removeFriend(name){
  saveGame();SFX.click();toast(name+" removed from friends",2800);renderFriends();
 }
 function blockPlayer(name){
+ if(serverToken()){serverFriendAction("block",name,"Blocked "+name);return}
  if(name==="Kai"&&(G.partyKai||G.invitePending)){
   G.partyKai=false;G.invitePending=false;hideKaiLobbyVisual();
   if(typeof stopKaiVoice==="function")stopKaiVoice();
@@ -21333,6 +21360,7 @@ function blockPlayer(name){
  renderFriends();refreshFriendsBadge();
 }
 function unblockPlayer(name){
+ if(serverToken()){serverFriendAction("unblock",name,"Unblocked "+name);return}
  G.friends.blocked=G.friends.blocked.filter(function(n){return n!==name});
  saveGame();SFX.click();toast(name+" unblocked",2600);renderFriends();
 }
@@ -21423,7 +21451,7 @@ function frRow(name,sub){
   '<div class="frInfo"><b>'+escHtml(name)+
   (name==="Kai"&&rel==="kai"?' 📌':'')+'</b>'+
   '<span><i class="'+statusDot(st)+'"></i>'+
-  (kaiDir?"Player directory — not your friend yet":statusText(st))+
+  (name==="Kai"&&rel!=="kai"?"Admin teammate — add him to invite":statusText(st))+
   ' • LVL '+dirLevel(name)+
   (sub?' • '+escHtml(sub):'')+'</span></div>'+
   '<div class="frBtns" data-name="'+escHtml(name)+'">'+btns+'</div></div>';
@@ -21448,20 +21476,25 @@ function renderFriends(){
    return rank[dirStatus(a)]-rank[dirStatus(b)]||a.localeCompare(b)});
   if(!sorted.length)
    html+='<p style="margin-top:12px">No friends yet on this account. '+
-    'Tap <b>ADD</b> to search the player directory — directory players '+
-    'are not your friends until they accept your request.</p>';
+    'Tap <b>ADD</b> and search a real username — they become your '+
+    'friend only if they accept your request.</p>';
   sorted.forEach(function(n){html+=frRow(n)});
  }else if(friendsTab==="add"){
   var q=($("friendSearch")?$("friendSearch").value:"").trim();
-  var results=searchFriends(q);
-  html+='<p class="voiceNote" style="margin-bottom:8px">'+
-   "<b>Player directory — not your friends.</b> "+
-   (q?"Players matching “"+escHtml(q)+"” on NA-East:":
-    "Suggested — online in the lobby right now:")+
-   " Send a request; they join your friends list only if they accept.</p>";
-  if(!results.length)
-   html+='<p>No player with that username on NA-East. Check the spelling and try again.</p>';
-  results.forEach(function(n){html+=frRow(n)});
+  if(!serverToken()){
+   html+='<p><b>Real friends only.</b> Sign in through the launcher '+
+    '(the live server link) to search real accounts. There is no bot directory anymore.</p>';
+  }else if(q.length<2){
+   html+='<p><b>Search a real username</b> — type at least 2 letters. '+
+    'Only accounts that exist on the server show up. Search <b>Kai</b> to add Kai.</p>';
+  }else{
+   var results=searchFriends(q);
+   html+='<p class="voiceNote" style="margin-bottom:8px"><b>Real accounts matching “'+
+    escHtml(q)+'”</b> — send a request; they join your friends list only if they accept.</p>';
+   if(SERVER_FRIENDS.loading)html+='<p>Searching server…</p>';
+   else if(!results.length)html+='<p>No account with that username. Check the spelling.</p>';
+   results.forEach(function(n){html+=frRow(n)});
+  }
  }else if(friendsTab==="requests"){
   html+='<h3 style="color:#ffc21c;margin:4px 0 8px">FRIEND REQUESTS</h3>';
   if(!G.friends.in.length)html+='<p>No incoming requests right now.</p>';
@@ -21485,6 +21518,7 @@ function renderFriends(){
 }
 function openFriends(tab){
  ensureFriendsVoice();
+ if(serverToken())syncServerFriends().then(function(){renderFriends()});
  if(tab)friendsTab=tab;
  var fs=$("friendSearch");
  if(fs)fs.style.display=friendsTab==="add"?"block":"none";
@@ -24938,7 +24972,7 @@ function setFriendsCollapsed(collapsed){
    "with your OWN empty friends list: no Kai in the lobby, no "+
    "party, no inherited friend requests or badge count</li>"+
    "<li>\u{1F465} <b>Directory \u2260 friends</b> \u2014 the ADD tab is "+
-   "the player directory and says so. Directory players (Kai "+
+   "ADD search and says so. Search results (Kai "+
    "included) only join your friends list if they accept your "+
    "request. Fresh profiles no longer get auto-seeded requests</li>"+
    "<li>\u2014 v2.8.0 graphics overhaul below \u2014</li></ul>";
@@ -27431,10 +27465,10 @@ function setFriendsCollapsed(collapsed){
     .dispatchEvent(new Event("input",{bubbles:true}));
    await wait(250);
    var dirTxt=document.getElementById("friendsBody").textContent;
-   assert("v2.8.1 Kai only in ADD directory, labeled not-your-friend",
-    dirTxt.indexOf("Player directory")>=0&&
-    dirTxt.indexOf("not your friend")>=0&&
-    dirTxt.indexOf("ADD FRIEND")>=0,dirTxt.slice(0,160));
+   assert("v2.9.1 no bot directory: ADD is real-accounts search only",
+    dirTxt.indexOf("Player directory")<0&&
+    (dirTxt.indexOf("Real friends only")>=0||
+     dirTxt.indexOf("Real accounts matching")>=0),dirTxt.slice(0,160));
    document.querySelector('[data-close="friendsModal"]').click();
    await wait(200);
    /* GUEST: fresh/empty, no Kai in party/lobby, no inherited count */

@@ -95,3 +95,7 @@ the test PINs/key; hosts ping `/health`.
 No payments/item shop/season pass/ranked. No collecting real
 Epic/PlayStation/Xbox passwords — platform login stays simulated until
 official developer programs. Don't reuse a real password as your PIN.
+
+
+## Update: real friends + Admin HQ profiles
+Friends ADD searches real server accounts only (no bot directory). Kai appears in search as an Admin teammate and is added only by request — never auto-added. Admin HQ: click any account for profile (level/XP/wins/elims/online/last login/friends/history/reports/appeals), report evidence, and Live Matches tab.

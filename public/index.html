@@ -35,6 +35,9 @@ li{margin:5px 0}a{color:#5eead4}
     <span>Full game served by this server — your server account carries in. Match sync is Step 2.</span></div>
   <div class="row">
     <div class="col card"><h3>🟢 Online now (real presence)</h3><ul id="online"></ul>
+      <h3>👥 Friends (real accounts only)</h3>
+      <input id="friendQ" placeholder="Search username (try Kai)"><button class="alt" onclick="searchFriends()">Search</button>
+      <div id="friendResults"></div><div id="friendList"></div>
       <h3>Party</h3>
       <button class="alt" onclick="createParty()">Create party code</button>
       <input id="partyCode" placeholder="Party code" style="text-transform:uppercase">
@@ -73,7 +76,7 @@ async function auth(kind){
   $('login').style.display='none';$('lobby').style.display='block';
   $('who').textContent=me.username+' • Lv '+me.level+' • '+me.wins+' wins • '+me.elims+' elims';
   if(me.gift)$('gift').textContent='🎁 '+me.gift;
-  const j=await api('/api/join',{room});playerId=j.playerId;renderOnline(j.online);
+  const j=await api('/api/join',{room});playerId=j.playerId;renderOnline(j.online);loadFriends();
   const es=new EventSource('/api/events?room='+room+'&playerId='+playerId+'&username='+encodeURIComponent(me.username));
   es.addEventListener('state',e=>{players=JSON.parse(e.data).players;draw();maybeCallPeers();});
   es.addEventListener('presence',e=>renderOnline(JSON.parse(e.data).online));
@@ -94,6 +97,15 @@ async function logout(){
 }
 function renderOnline(list){$('online').innerHTML=(list||[]).map(p=>'<li>🟢 <b>'+esc(p.username)+'</b>'+(p.party?' • party '+esc(p.party):'')+(p.ready?' • ✅ ready':'')+'</li>').join('')||'<li>Nobody online</li>';}
 function renderParty(){$('party').innerHTML=party?'<p>Code <b style="font-size:22px">'+esc(party.code)+'</b> • Leader '+esc(party.leader)+'</p><ul>'+party.members.map(m=>'<li>'+esc(m.username)+' '+(m.ready?'✅ ready':'⏳ not ready')+'</li>').join('')+'</ul>':'<p>No party yet</p>';}
+async function loadFriends(){const r=await fetch('/api/friends',{headers:{Authorization:'Bearer '+token}}).then(x=>x.json()).catch(()=>null);if(!r)return;
+ const row=(f,btns)=>'<li>'+(f.online?'🟢':'⚪')+' <b>'+esc(f.username)+'</b> Lv '+f.level+' '+btns+'</li>';
+ $('friendList').innerHTML='<b>Friends</b><ul>'+(r.friends.map(f=>row(f,'<button class="ghost" onclick="friendAct(\'remove\',\''+esc(f.username)+'\')">Remove</button>')).join('')||'<li>No friends yet — search a real username above.</li>')+'</ul>'+
+ (r.incoming.length?'<b>Requests</b><ul>'+r.incoming.map(f=>row(f,'<button class="alt" onclick="friendAct(\'accept\',\''+esc(f.username)+'\')">Accept</button> <button class="ghost" onclick="friendAct(\'decline\',\''+esc(f.username)+'\')">Decline</button>')).join('')+'</ul>':'')+
+ (r.outgoing.length?'<b>Sent</b><ul>'+r.outgoing.map(f=>row(f,'<button class="ghost" onclick="friendAct(\'cancel\',\''+esc(f.username)+'\')">Cancel</button>')).join('')+'</ul>':'');}
+async function searchFriends(){const q=$('friendQ').value.trim();
+ const r=await fetch('/api/friends/search?q='+encodeURIComponent(q),{headers:{Authorization:'Bearer '+token}}).then(x=>x.json());
+ $('friendResults').innerHTML=r.results&&r.results.length?'<ul>'+r.results.map(f=>'<li>'+(f.online?'🟢':'⚪')+' <b>'+esc(f.username)+'</b> Lv '+f.level+' — '+esc(f.status)+' '+(f.relation==='friend'?'✅ friend':f.relation==='out'?'requested':f.relation==='in'?'<button class="alt" onclick="friendAct(\'accept\',\''+esc(f.username)+'\')">Accept</button>':'<button onclick="friendAct(\'request\',\''+esc(f.username)+'\')">+ Add friend</button>')+'</li>').join('')+'</ul>':'<p>No account with that username.</p>';}
+async function friendAct(action,username){const r=await api('/api/friends/'+action,{username});if(r.error)alert(r.error);loadFriends();searchFriends();}
 async function createParty(){const r=await api('/api/party/create',{});party=r.party;$('partyCode').value=party.code;renderParty();}
 async function joinParty(){const r=await api('/api/party/join',{code:$('partyCode').value.trim()});if(r.error){alert(r.error);return;}party=r.party;renderParty();}
 async function toggleReady(){if(!party)return alert('Create or join a party first');ready=!ready;const r=await api('/api/party/ready',{code:party.code,ready});party=r.party;renderParty();}
@@ -115,7 +127,7 @@ $('chatText').addEventListener('keydown',async e=>{if(e.key==='Enter'&&e.target.
   $('login').style.display='none';$('lobby').style.display='block';
   $('who').textContent=me.username+' • Lv '+me.level+' • '+me.wins+' wins • '+me.elims+' elims';
   if(me.gift)$('gift').textContent='🎁 '+me.gift;
-  const j=await api('/api/join',{room});playerId=j.playerId;renderOnline(j.online);
+  const j=await api('/api/join',{room});playerId=j.playerId;renderOnline(j.online);loadFriends();
   const es=new EventSource('/api/events?room='+room+'&playerId='+playerId+'&username='+encodeURIComponent(me.username));
   es.addEventListener('state',e=>{players=JSON.parse(e.data).players;draw();maybeCallPeers();});
   es.addEventListener('presence',e=>renderOnline(JSON.parse(e.data).online));

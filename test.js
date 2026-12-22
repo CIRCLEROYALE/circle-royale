@@ -69,7 +69,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ready = await api('/api/party/ready', { code: party.body.party.code, ready: true }, b.body.token);
     check('ready up', ready.body.party.members.find(m => m.username === 'KaiTest').ready === true);
 
-    await api('/api/report', { target: 'KaiTest', reason: 'test report' }, a.body.token);
+    // real friends only: search finds real accounts + Kai, never bots
+    const search = await fetch(BASE + '/api/friends/search?q=Kai', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
+    check('friend search real+Kai, no bots', search.results.some(x=>x.username==='Kai'&&x.isKai) && search.results.some(x=>x.username==='KaiTest') && !search.results.some(x=>x.username==='CopperCat'));
+    const searchBot = await fetch(BASE + '/api/friends/search?q=CopperCat', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
+    check('bot name not searchable', searchBot.results.length === 0);
+    await api('/api/friends/request', { username: 'KaiTest' }, a.body.token);
+    const bFriends = await fetch(BASE + '/api/friends', { headers: { Authorization: 'Bearer ' + b.body.token } }).then(r=>r.json());
+    check('request arrives server-side', bFriends.incoming.some(x=>x.username==='MarkeTest'));
+    await api('/api/friends/accept', { username: 'MarkeTest' }, b.body.token);
+    const aFriends = await fetch(BASE + '/api/friends', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
+    check('accept = friends both ways, online status', aFriends.friends.some(x=>x.username==='KaiTest'&&x.online));
+    const kaiAdd = await api('/api/friends/request', { username: 'Kai' }, a.body.token);
+    check('Kai added by request only', kaiAdd.body.accepted === true);
+    await api('/api/report', { target: 'KaiTest', reason: 'test report', evidence: { note: 'evidence-test' } }, a.body.token);
     await api('/api/appeal', { username: 'KaiTest', text: 'please unban test' });
 
     const badAdmin = await api('/api/admin/login', { role: 'Owner', pin: '0000', adminKey: 'test-key' });
@@ -79,6 +92,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ov = await api('/api/admin/overview', null, adm.body.adminToken);
     check('HQ auto accounts=2', ov.body.accounts.length === 2);
     check('HQ auto report+appeal', ov.body.reports.length === 1 && ov.body.appeals.length === 1);
+    check('HQ profile detail+evidence', ov.body.accounts[0].friendsList !== undefined && ov.body.accounts[0].history !== undefined && ov.body.reports[0].evidence.note === 'evidence-test' && ov.body.matches !== undefined);
 
     await api('/api/admin/ban', { username: 'KaiTest', banned: true, reason: 'test ban' }, adm.body.adminToken);
     const bannedLogin = await api('/api/login', { username: 'KaiTest', pin: '5678' });

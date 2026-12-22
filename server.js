@@ -2,7 +2,7 @@
 // Real accounts, presence/lobby, party rooms, chat, WebRTC voice signaling,
 // real Admin HQ data (accounts/reports/appeals/audit auto from this server).
 // Zero dependencies: Node built-ins only. Run: node server.js
-// Step 2: real match sync (queue/bot-fill/staging/Jetcar/positions/
+// Step 2: real match sync. Friends: real server accounts only (no bot directory). (queue/bot-fill/staging/Jetcar/positions/
 // shooting/health/circle/loot seed). Step 3: hosting/publish.
 const http = require('http');
 const fs = require('fs');
@@ -33,6 +33,10 @@ function save(f, o) { fs.writeFileSync(f, JSON.stringify(o, null, 2)); }
 
 let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps display case)
 let moderation = load(MOD_FILE, { reports: [], appeals: [], audit: [] });
+for (const a of Object.values(accounts)) ensureAccount(a);
+function ensureAccount(a){ if(!a) return a;
+  for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked','history']) if(!Array.isArray(a[k])) a[k]=[];
+  a.level=a.level||1; a.xp=a.xp||0; a.wins=a.wins||0; a.elims=a.elims||0; a.matches=a.matches||0; a.warnings=a.warnings||0; return a; }
 if (!moderation.audit) moderation.audit = [];
 const sessions = new Map();      // token -> username (display)
 const adminSessions = new Map(); // token -> {role:'Owner'|'Kai Admin', name}
@@ -49,7 +53,7 @@ function publicAccount(a) {
   return { username: a.username, level: a.level, xp: a.xp, wins: a.wins, elims: a.elims,
     matches: a.matches || 0, banned: !!a.banned, banReason: a.banReason || null,
     warnings: a.warnings || 0, gift: a.gift || null, createdAt: a.createdAt, lastLogin: a.lastLogin || null,
-    online: presence.has(a.username) };
+    online: presence.has(a.username), friends: (a.friends||[]).length };
 }
 function audit(by, action, target, detail) {
   moderation.audit.unshift({ id: 'AU' + Date.now() + Math.floor(Math.random() * 999), by, action, target, detail: detail || '', at: Date.now() });
@@ -97,6 +101,19 @@ function touch(username, extra) {
   presence.set(username, p); return p;
 }
 
+function broadcastUser(username,type,data){const msg=`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for(const c of clients) if(c.username===username) c.res.write(msg);}
+function relationOf(me,name){ if(!me) return 'none'; if(me.username===name) return 'self';
+  if((me.blocked||[]).includes(name)) return 'blocked'; if((me.friends||[]).includes(name)) return 'friend';
+  if((me.friendRequestsIn||[]).includes(name)) return 'in'; if((me.friendRequestsOut||[]).includes(name)) return 'out'; return 'none';}
+function friendView(me,name){ if(name==='Kai') return {username:'Kai',level:17,xp:0,wins:0,elims:0,online:true,isKai:true,
+    status:'Online — Admin teammate',relation:relationOf(me,'Kai')};
+  const a=findAccount(name); if(!a) return null; const on=presence.has(a.username);
+  return {username:a.username,level:a.level,xp:a.xp,wins:a.wins,elims:a.elims,matches:a.matches||0,online:on,
+    status:on?'Online — in lobby':'Offline',lastLogin:a.lastLogin||null,relation:relationOf(me,a.username)};}
+function friendsState(me){ ensureAccount(me); const map=arr=>arr.map(n=>friendView(me,n)).filter(Boolean);
+  return {friends:map(me.friends),incoming:map(me.friendRequestsIn),outgoing:map(me.friendRequestsOut),blocked:map(me.blocked)};}
+function pushHistory(a,entry){ ensureAccount(a); a.history.unshift({at:Date.now(),...entry}); a.history=a.history.slice(0,100);}
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
 // ---- STEP 2: REAL MATCH SYNC ----
@@ -275,7 +292,7 @@ const server = http.createServer(async (req, res) => {
     let dataOk = true;
     try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
     return sendJson(res, dataOk ? 200 : 503,
-      { ok: dataOk, game: 'CIRCLE ROYALE', step: 2, uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
+      { ok: dataOk, game: 'CIRCLE ROYALE', step: 3, friends: 'real-accounts-only', uptimeSec: Math.round(process.uptime()), accounts: Object.keys(accounts).length, online: presenceList().length });
   }
 
   // ---- static pages: launcher /, game /game.html, HQ /admin.html ----
@@ -300,7 +317,7 @@ const server = http.createServer(async (req, res) => {
     if (findAccount(name)) return sendJson(res, 409, { error: 'Username taken.' });
     const salt = crypto.randomBytes(8).toString('hex');
     const rec = { username: name, salt, pinHash: hashPin(pin, salt), createdAt: Date.now(), lastLogin: Date.now(),
-      level: 1, xp: 0, wins: 0, elims: 0, matches: 0, banned: false, warnings: 0, gift: null };
+      level: 1, xp: 0, wins: 0, elims: 0, matches: 0, banned: false, warnings: 0, gift: null, friends: [], friendRequestsIn: [], friendRequestsOut: [], blocked: [], history: [] };
     accounts[name.toLowerCase()] = rec; save(ACCOUNTS_FILE, accounts);
     const token = crypto.randomBytes(16).toString('hex'); sessions.set(token, name); touch(name);
     audit('SERVER', 'register', name, 'New real account');
@@ -346,6 +363,66 @@ const server = http.createServer(async (req, res) => {
     if (!u) return sendJson(res, 401, { error: 'Login first' });
     touch(u, { room: body.room || 'LOBBY' });
     return sendJson(res, 200, { online: presenceList() });
+  }
+
+
+  // ---- real friends (server accounts only; NO bot directory) ----
+  if (p === '/api/friends' || p.startsWith('/api/friends/')) {
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    const u = authUser(req, body); if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const me = ensureAccount(findAccount(u));
+    if (p === '/api/friends') return sendJson(res, 200, friendsState(me));
+    if (p === '/api/friends/search') {
+      const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+      if (q.length < 2) return sendJson(res, 200, { results: [] });
+      const results = Object.values(accounts).filter(a => a.username !== u && a.username.toLowerCase().includes(q))
+        .sort((a,b)=>a.username.localeCompare(b.username)).slice(0,20).map(a=>friendView(me,a.username));
+      if ('kai'.includes(q) || q.includes('kai')) results.unshift(friendView(me,'Kai'));
+      return sendJson(res, 200, { results });
+    }
+    const targetName = String(body.username || '').trim();
+    const isKai = targetName === 'Kai';
+    const target = isKai ? null : ensureAccount(findAccount(targetName));
+    if (!isKai && !target) return sendJson(res, 404, { error: 'No account with that username' });
+    const tName = isKai ? 'Kai' : target.username;
+    if (tName === u) return sendJson(res, 400, { error: "That's you!" });
+    const saveBoth = () => { save(ACCOUNTS_FILE, accounts);
+      broadcastUser(u,'friends',friendsState(me)); if(target) broadcastUser(tName,'friends',friendsState(target)); };
+    const rm=(arr,n)=>{const i=arr.indexOf(n); if(i>=0)arr.splice(i,1);};
+    if (p === '/api/friends/request') {
+      if (me.blocked.includes(tName)) return sendJson(res,400,{error:tName+' is blocked — unblock them first'});
+      if (target && target.blocked.includes(u)) return sendJson(res,403,{error:'Cannot send request to this player'});
+      if (me.friends.includes(tName)) return sendJson(res,409,{error:tName+' is already your friend'});
+      if (me.friendRequestsIn.includes(tName)) { // mutual = accept
+        rm(me.friendRequestsIn,tName); if(target) rm(target.friendRequestsOut,u);
+        me.friends.push(tName); if(target) target.friends.push(u); saveBoth();
+        return sendJson(res,200,{ok:true,accepted:true,state:friendsState(me)}); }
+      if (isKai) { me.friends.push('Kai'); saveBoth(); audit(u,'friend-add-kai','Kai','Kai added by request (not auto)');
+        return sendJson(res,200,{ok:true,accepted:true,state:friendsState(me)}); }
+      if (!me.friendRequestsOut.includes(tName)) me.friendRequestsOut.push(tName);
+      if (!target.friendRequestsIn.includes(u)) target.friendRequestsIn.push(u);
+      saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)});
+    }
+    if (p === '/api/friends/accept') {
+      if (!me.friendRequestsIn.includes(tName)) return sendJson(res,404,{error:'No request from '+tName});
+      rm(me.friendRequestsIn,tName); if(target) rm(target.friendRequestsOut,u);
+      if(!me.friends.includes(tName)) me.friends.push(tName);
+      if(target && !target.friends.includes(u)) target.friends.push(u);
+      saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)});
+    }
+    if (p === '/api/friends/decline') { rm(me.friendRequestsIn,tName); if(target) rm(target.friendRequestsOut,u);
+      saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
+    if (p === '/api/friends/cancel') { rm(me.friendRequestsOut,tName); if(target) rm(target.friendRequestsIn,u);
+      saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
+    if (p === '/api/friends/remove') { rm(me.friends,tName); if(target) rm(target.friends,u);
+      saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
+    if (p === '/api/friends/block') { if(!me.blocked.includes(tName)) me.blocked.push(tName);
+      rm(me.friends,tName); rm(me.friendRequestsIn,tName); rm(me.friendRequestsOut,tName);
+      if(target){rm(target.friends,u);rm(target.friendRequestsIn,u);rm(target.friendRequestsOut,u);}
+      saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
+    if (p === '/api/friends/unblock') { rm(me.blocked,tName); saveBoth();
+      return sendJson(res,200,{ok:true,state:friendsState(me)}); }
+    return sendJson(res,404,{error:'Not found'});
   }
 
   // ---- party rooms (codes) ----
@@ -560,7 +637,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/report' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
     if (!u) return sendJson(res, 401, { error: 'Login first' });
-    moderation.reports.unshift({ id: 'R' + Date.now(), by: u, target: String(body.target || ''), reason: String(body.reason || ''), at: Date.now(), status: 'open' });
+    moderation.reports.unshift({ id: 'R' + Date.now(), by: u, target: String(body.target || ''), reason: String(body.reason || '').slice(0,300), evidence: body.evidence || null, matchId: body.matchId || null, at: Date.now(), status: 'open', notes: [] });
     save(MOD_FILE, moderation); audit(u, 'report', body.target, body.reason);
     return sendJson(res, 200, { ok: true });
   }
@@ -607,11 +684,18 @@ const server = http.createServer(async (req, res) => {
     const body = req.method === 'POST' ? await readBody(req) : {};
     const admin = authAdmin(req, body);
     if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
+    const adminAccount = a => ({ ...publicAccount(ensureAccount(a)), createdAt:a.createdAt, lastLogin:a.lastLogin||null,
+      friendsList:a.friends, history:a.history,
+      reportsAgainst: moderation.reports.filter(r=>r.target===a.username),
+      reportsBy: moderation.reports.filter(r=>r.by===a.username),
+      appeals: moderation.appeals.filter(x=>x.username===a.username) });
+    if (p === '/api/admin/account') { const a=findAccount(url.searchParams.get('username'));
+      if(!a) return sendJson(res,404,{error:'No account'}); return sendJson(res,200,{account:adminAccount(a)}); }
     if (p === '/api/admin/overview') return sendJson(res, 200, {
-      accounts: Object.values(accounts).map(publicAccount), reports: moderation.reports,
+      accounts: Object.values(accounts).map(adminAccount), reports: moderation.reports,
       appeals: moderation.appeals, audit: moderation.audit, online: presenceList(),
       parties: [...parties.keys()].map(partyState),
-      matches: [...matches.values()].map(m => ({ id: m.id, mode: m.mode, phase: m.phase, real: m.players.size, bots: m.botCount, winner: m.winner })) });
+      matches: [...matches.values()].map(m => ({ id: m.id, mode: m.mode, phase: m.phase, real: m.players.size, bots: m.botCount, winner: m.winner, createdAt:m.createdAt, players:[...m.players.values()].map(matchPlayer) })) });
     if (p === '/api/admin/accounts') return sendJson(res, 200, { accounts: Object.values(accounts).map(publicAccount) });
     if (p === '/api/admin/reports') return sendJson(res, 200, { reports: moderation.reports });
     if (p === '/api/admin/appeals') return sendJson(res, 200, { appeals: moderation.appeals });
@@ -619,18 +703,18 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/admin/ban' && req.method === 'POST') {
       const a = findAccount(body.username); if (!a) return sendJson(res, 404, { error: 'No account' });
       a.banned = !!body.banned; a.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
-      save(ACCOUNTS_FILE, accounts); audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
+      pushHistory(a,{type:body.banned?'ban':'unban',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts); audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
       return sendJson(res, 200, { ok: true, account: publicAccount(a) });
     }
     if (p === '/api/admin/warn' && req.method === 'POST') {
       const a = findAccount(body.username); if (!a) return sendJson(res, 404, { error: 'No account' });
-      a.warnings = (a.warnings || 0) + 1; save(ACCOUNTS_FILE, accounts);
+      a.warnings = (a.warnings || 0) + 1; pushHistory(a,{type:'warn',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts);
       audit(admin.name, 'warn', a.username, body.reason || '');
       return sendJson(res, 200, { ok: true, account: publicAccount(a) });
     }
     if (p === '/api/admin/report/resolve' && req.method === 'POST') {
       const r = moderation.reports.find(x => x.id === body.id); if (!r) return sendJson(res, 404, { error: 'No report' });
-      r.status = body.status === 'confirmed' ? 'confirmed' : 'dismissed'; r.resolvedBy = admin.name;
+      r.status = body.status === 'confirmed' ? 'confirmed' : 'dismissed'; r.resolvedBy = admin.name; r.resolvedAt = Date.now(); r.resolveNote = String(body.note||'').slice(0,300);
       save(MOD_FILE, moderation); audit(admin.name, 'report-' + r.status, r.target, r.reason);
       return sendJson(res, 200, { ok: true });
     }
