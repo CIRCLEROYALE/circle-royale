@@ -67,7 +67,8 @@ if (!moderation.botAccounts || typeof moderation.botAccounts !== 'object') moder
 const BOT_ACCOUNT_NAMES = ['EmberFox','QuietQuinn','CopperCat','NightOwl99','PineRunner','MirrorMara','CrownChaser','HarvestHank','SeaglassSue','IronIvy','MapleMoss','RidgeRex','CinderCleo','KestrelVale','VelvetVic','CopperCoyote','AmberAnt','FrostFern','OnyxOtter','JuniperJay','SableSam','TopazTess','WillowWren','CobaltCole','HazelHawk','RowanRue','FlintFaye','GarnetGus','IndigoIris','JasperJolt','KarmaKite','LumenLou','MagmaMia','NomadNina','OpalOmar','PepperPaz','QuartzQuill','RavenRook','SierraSol','TalonTara','UmberUgo','VaporVera','WickWanda','XenonXan','YarrowYara','ZephyrZed','BrambleBen','CloverCai','DuneDara','EchoElio'];
 function botSeed(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 function botState(name) {
-  if (!moderation.botAccounts[name]) moderation.botAccounts[name] = { banned: false, banReason: null, warnings: 0, history: [] };
+  if (!moderation.botAccounts[name]) moderation.botAccounts[name] = { banned: false, banReason: null, warnings: 0, bans:0, banUntil:0, permanent:false, reportStats:null, history: [] };
+  ensureReportStats(moderation.botAccounts[name]);
   const st = moderation.botAccounts[name]; if (!Array.isArray(st.history)) st.history = []; return st;
 }
 function isBotName(name) { return BOT_ACCOUNT_NAMES.includes(String(name || '')); }
@@ -82,9 +83,9 @@ function botAccountView(name) {
   const liveMatch = botInLiveMatch(name);
   return { username: name, kind: 'bot', isBot: true, level, xp: (h % 900) + level * 40,
     wins: h % 37, elims: 20 + (h % 480), matches: 30 + (h % 300),
-    banned: !!st.banned, banReason: st.banReason || null, warnings: st.warnings || 0,
+    banned: isCurrentlyBanned(st), banReason: st.banReason || null, banUntil: st.banUntil||0, permanent:!!st.permanent, warnings: st.warnings || 0, bans: st.bans||0, reportStats: st.reportStats,
     gift: null, createdAt: null, lastLogin: null, online: !!liveMatch, liveMatch,
-    status: st.banned ? 'Banned bot — excluded from matches' : liveMatch ? 'In live match ' + liveMatch : 'Bot — fills matches when real players are short',
+    status: isCurrentlyBanned(st) ? 'Banned bot — excluded from matches' : liveMatch ? 'In live match ' + liveMatch : 'Bot — fills matches when real players are short',
     friends: 0, friendsList: [], history: st.history,
     reportsAgainst: moderation.reports.filter(r => r.target === name),
     reportsBy: [], appeals: [] };
@@ -110,9 +111,33 @@ function permissionsFor(role){ return PERMISSIONS[role]||[]; }
 for (const a of Object.values(accounts)) { ensureAccount(a);
   for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked'])
     a[k] = a[k].map(n => n === 'Teammate' ? 'Teammate' : n); }
+function ensureReportStats(rec){ if(!rec) return null;
+  if(!rec.reportStats||typeof rec.reportStats!=='object') rec.reportStats={};
+  const r=rec.reportStats;
+  for(const k of ['filed','confirmed','dismissed','falseStrikes','falseWarnings','falseBans','lastFalseAt']) if(typeof r[k]!=='number') r[k]=0;
+  if(typeof r.falseWarned!=='boolean') r.falseWarned=false;
+  if(typeof rec.warnings!=='number') rec.warnings=0;
+  if(typeof rec.bans!=='number') rec.bans=0;
+  if(typeof rec.banUntil!=='number') rec.banUntil=0;
+  if(typeof rec.permanent!=='boolean') rec.permanent=false;
+  return r; }
+function isCurrentlyBanned(rec){ return !!rec && (!!rec.permanent || (rec.banUntil||0)>Date.now() || (!!rec.banned && !(rec.banUntil>0))); }
+function decayFalseStrikes(rec){ const r=ensureReportStats(rec); if(!r) return 0;
+  if(r.falseStrikes>0 && r.lastFalseAt){ const clean=Math.floor((Date.now()-r.lastFalseAt)/(14*86400000));
+    if(clean>0){ r.falseStrikes=Math.max(0,r.falseStrikes-clean); r.lastFalseAt+=clean*14*86400000;
+      if(r.falseStrikes<3) r.falseWarned=false; } }
+  return r.falseStrikes; }
+function moderationRecordFor(name){ const a=findAccount(name); if(a) return {rec:ensureAccount(a), account:a, isBot:false};
+  if(isBotName(name)) return {rec:botState(name), account:null, isBot:true}; return null; }
+function saveModerationRecord(m){ if(!m) return; if(m.isBot) save(MOD_FILE,moderation); else save(ACCOUNTS_FILE,accounts); }
+const REPORT_REASONS=['Stream Sniping','Aimbot','Hacking / Cheats','Macros','Teaming (Solo)','Team Teaming (Duos)','Other'];
+const INSTANT_BAN_REASONS=['Aimbot','Hacking / Cheats','Macros'];
+function cleanEvidence(ev){ if(!ev||typeof ev!=='object'||Array.isArray(ev)) return null;
+  try{ const txt=JSON.stringify(ev); if(txt.length>12000) return {truncated:true, note:'Evidence was too large and was trimmed by the server.'};
+    return JSON.parse(txt); }catch(e){ return null; } }
 function ensureAccount(a){ if(!a) return a;
   for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked','history']) if(!Array.isArray(a[k])) a[k]=[];
-  a.level=a.level||1; a.xp=a.xp||0; a.wins=a.wins||0; a.elims=a.elims||0; a.matches=a.matches||0; a.warnings=a.warnings||0; return a; }
+  a.level=a.level||1; a.xp=a.xp||0; a.wins=a.wins||0; a.elims=a.elims||0; a.matches=a.matches||0; ensureReportStats(a); return a; }
 if (!moderation.audit) moderation.audit = [];
 const sessions = new Map();      // token -> username (display)
 const adminSessions = new Map(); // token -> {role:'Owner'|'Admin', name}
@@ -127,8 +152,8 @@ function findAccount(username) { return accounts[String(username || '').toLowerC
 function publicAccount(a) {
   if (!a) return null;
   return { username: a.username, kind: 'player', isBot: false, level: a.level, xp: a.xp, wins: a.wins, elims: a.elims,
-    matches: a.matches || 0, banned: !!a.banned, banReason: a.banReason || null,
-    warnings: a.warnings || 0, gift: a.gift || null, createdAt: a.createdAt, lastLogin: a.lastLogin || null,
+    matches: a.matches || 0, banned: isCurrentlyBanned(a), banReason: a.banReason || null, banUntil:a.banUntil||0, permanent:!!a.permanent,
+    warnings: a.warnings || 0, bans:a.bans||0, reportStats:ensureReportStats(a), gift: a.gift || null, createdAt: a.createdAt, lastLogin: a.lastLogin || null,
     online: presence.has(a.username), friends: (a.friends||[]).length };
 }
 function audit(by, action, target, detail) {
@@ -368,7 +393,7 @@ function pruneStaleMatches(now) {
 function startStaging(m) {
   m.phase = 'staging';
   m.botCount = Math.max(0, (m.total || MATCH_TOTAL) - m.players.size);
-  const botPool = BOT_ACCOUNT_NAMES.filter(n => !botState(n).banned);
+  const botPool = BOT_ACCOUNT_NAMES.filter(n => !isCurrentlyBanned(botState(n)));
   m.botNames = Array.from({ length: m.botCount },
     (_, i) => botPool[i % botPool.length] + (i >= botPool.length ? Math.floor(i / botPool.length) + 1 : ''));
   m.stagingEndsAt = Date.now() + MATCH_STAGING_MS;
@@ -523,7 +548,7 @@ const server = http.createServer(async (req, res) => {
       if (pinOk) { a.salt = crypto.randomBytes(8).toString('hex'); a.pinHash = hashPin(pin, a.salt); delete a.pinScheme; }
     } else if (a) pinOk = hashPin(pin || '', a.salt) === a.pinHash;
     if (!a || !pinOk) return sendJson(res, 401, { error: 'Wrong username or PIN' });
-    if (a.banned) return sendJson(res, 403, { error: 'Account banned. You may appeal below.', banned: true, username: a.username });
+    ensureAccount(a); if (isCurrentlyBanned(a)) return sendJson(res, 403, { error: 'Account banned. You may appeal below.', banned: true, username: a.username, banUntil:a.banUntil||0, permanent:!!a.permanent, banReason:a.banReason||null });
     a.lastLogin = Date.now(); save(ACCOUNTS_FILE, accounts);
     const token = crypto.randomBytes(16).toString('hex'); sessions.set(token, a.username); touch(a.username);
     broadcastAll('presence', { online: presenceList() });
@@ -834,10 +859,35 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/report' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
-    if (!u) return sendJson(res, 401, { error: 'Login first' });
-    moderation.reports.unshift({ id: 'R' + Date.now(), by: u, target: String(body.target || ''), reason: String(body.reason || '').slice(0,300), evidence: body.evidence || null, matchId: body.matchId || null, at: Date.now(), status: 'open', notes: [] });
-    save(MOD_FILE, moderation); audit(u, 'report', body.target, body.reason);
-    return sendJson(res, 200, { ok: true });
+    const guestName = String(body.guestName || '').trim().slice(0,20);
+    const isGuest = !u && body.guest === true && /^[A-Za-z0-9_. ']{3,20}$/.test(guestName);
+    if (!u && !isGuest) return sendJson(res, 401, { error: 'Sign in or play as guest to send a report' });
+    const reporter = u || ('Guest: ' + guestName);
+    const targetRaw = String(body.target || '').trim().slice(0,20);
+    const targetAcct = findAccount(targetRaw);
+    const target = targetAcct ? targetAcct.username : (isBotName(targetRaw) ? targetRaw : (targetRaw==='Teammate' ? 'Teammate' : null));
+    if (!target) return sendJson(res, 404, { error: 'That player is not on the server — report a player from your match, party, or recent players.' });
+    if (target === u || target === guestName) return sendJson(res, 400, { error: "You can't report yourself." });
+    let reason = String(body.reason || 'Other').trim().slice(0,60);
+    if (!REPORT_REASONS.includes(reason)) reason = 'Other';
+    const note = String(body.note || '').trim().slice(0,300);
+    const context = ['match','death','spectate','lobby','pause'].includes(body.context) ? body.context : 'match';
+    const now = Date.now();
+    // Dedupe + cooldown: same reporter/target/reason open in last 10 min = one report.
+    const dupe = moderation.reports.find(r => r.by===reporter && r.target===target && r.reason===reason && r.status==='open' && now-(r.at||0)<10*60000);
+    if (dupe) return sendJson(res, 200, { ok:true, duplicate:true, reportId:dupe.id, message:'Report already sent — Moderation has it.' });
+    const recent = moderation.reports.filter(r => r.by===reporter && now-(r.at||0)<60000);
+    if (recent.length >= 5) return sendJson(res, 429, { error:'Too many reports too fast — wait a minute.' });
+    const report = { id:'R'+now.toString(36)+crypto.randomBytes(3).toString('hex'), by:reporter, reporterGuest:isGuest,
+      target, targetIsBot:isBotName(target), reason, note, context,
+      evidence:cleanEvidence(body.evidence), matchId: body.matchId ? String(body.matchId).slice(0,80) : null,
+      mode: body.mode ? String(body.mode).slice(0,30) : null,
+      at:now, status:'open', notes:[] };
+    moderation.reports.unshift(report);
+    moderation.reports = moderation.reports.slice(0,1000);
+    if (u) { const me=ensureAccount(findAccount(u)); if(me){ me.reportStats.filed++; save(ACCOUNTS_FILE,accounts); } }
+    save(MOD_FILE, moderation); audit(reporter, 'report', target, reason + (note?' — '+note:''));
+    return sendJson(res, 200, { ok:true, reportId:report.id, message:'Report sent to Moderation.' });
   }
   if (p === '/api/appeal' && req.method === 'POST') {
     const body = await readBody(req);
@@ -1009,12 +1059,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 403, { error: 'Owner/Admin accounts cannot be banned by staff' });
       const a = findAccount(body.username);
       if (!a && isBotName(body.username)) { const st = botState(body.username);
-        st.banned = !!body.banned; st.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
+        st.banned = !!body.banned; st.permanent=!!body.banned; st.banUntil=0; st.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
         st.history.unshift({ at: Date.now(), type: body.banned ? 'ban' : 'unban', by: admin.name, reason: body.reason || '' });
         save(MOD_FILE, moderation); audit(admin.name, body.banned ? 'bot-ban' : 'bot-unban', body.username, body.reason || '');
         return sendJson(res, 200, { ok: true, account: botAccountView(body.username) }); }
       if (!a) return sendJson(res, 404, { error: 'No account' });
-      a.banned = !!body.banned; a.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
+      a.banned = !!body.banned; a.permanent=!!body.banned; a.banUntil=0; a.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
       pushHistory(a,{type:body.banned?'ban':'unban',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts); audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
       return sendJson(res, 200, { ok: true, account: publicAccount(a) });
     }
@@ -1034,9 +1084,57 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/admin/report/resolve' && req.method === 'POST') {
       if (!can(admin,'reportResolve')) return sendJson(res, 403, { error: admin.role + ' cannot resolve reports — Manager or higher' });
       const r = moderation.reports.find(x => x.id === body.id); if (!r) return sendJson(res, 404, { error: 'No report' });
-      r.status = body.status === 'confirmed' ? 'confirmed' : 'dismissed'; r.resolvedBy = admin.name; r.resolvedAt = Date.now(); r.resolveNote = String(body.note||'').slice(0,300);
-      save(MOD_FILE, moderation); audit(admin.name, 'report-' + r.status, r.target, r.reason);
-      return sendJson(res, 200, { ok: true });
+      if (r.status && r.status !== 'open') return sendJson(res, 409, { error:'Report already '+r.status+' by '+(r.resolvedBy||'Moderation'), report:r });
+      const status = body.status === 'confirmed' ? 'confirmed' : 'dismissed';
+      // Optional explicit action from HQ buttons; default = rules below.
+      const wanted = ['auto','warn','ban','none'].includes(body.action) ? body.action : 'auto';
+      let actionText = '';
+      const targetM = moderationRecordFor(r.target);
+      const reporterM = r.reporterGuest ? null : moderationRecordFor(r.by);
+      if (status === 'confirmed') {
+        if (reporterM) { const rs=ensureReportStats(reporterM.rec); rs.confirmed++; rs.falseStrikes=0; rs.falseWarned=false; }
+        if (targetM && wanted !== 'none') {
+          const rec=targetM.rec; ensureReportStats(rec);
+          const instant = INSTANT_BAN_REASONS.includes(r.reason);
+          if (wanted === 'warn' || (wanted==='auto' && !instant && (rec.warnings||0) < 1)) {
+            rec.warnings=(rec.warnings||0)+1; actionText='WARNING issued to '+r.target;
+          } else if (wanted === 'ban' || wanted === 'auto') {
+            rec.bans=(rec.bans||0)+1;
+            if (instant && rec.bans>=2) { rec.permanent=true; rec.banned=true; rec.banUntil=0; actionText='PERMANENT BAN for '+r.target+' (repeat '+r.reason+')'; }
+            else { const days = instant ? 30 : [1,7,30][Math.min(rec.bans-1,2)];
+              rec.banned=true; rec.permanent=false; rec.banUntil=Date.now()+days*86400000;
+              actionText='BANNED '+r.target+' '+days+' day'+(days>1?'s':'')+' ('+r.reason+')'; }
+            rec.banReason=r.reason;
+            // Kick live sessions/match presence for a banned real player.
+            if (!targetM.isBot) { for(const [t,name] of sessions) if(name===r.target) sessions.delete(t);
+              presence.delete(r.target); if(typeof removeFromMatch==='function') removeFromMatch(r.target,'Banned by Moderation'); }
+          }
+          const hist={at:Date.now(),type:actionText.startsWith('WARNING')?'warn':'ban',by:admin.name,reason:r.reason+' — report '+r.id};
+          if (targetM.isBot) rec.history.unshift(hist); else pushHistory(targetM.account,hist);
+        } else actionText = wanted==='none' ? 'Confirmed — no punishment (HQ chose none)' : 'Confirmed — target not on server, no punishment applied';
+      } else {
+        actionText='Dismissed — not enough evidence';
+        if (reporterM) { const rec=reporterM.rec, rs=ensureReportStats(rec); decayFalseStrikes(rec);
+          rs.dismissed++; rs.falseStrikes++; rs.lastFalseAt=Date.now();
+          const strikes=rs.falseStrikes;
+          if (strikes>=5 && rs.falseWarned) { rs.falseBans++; const days=[3,7,30][Math.min(rs.falseBans-1,2)];
+            rec.bans=(rec.bans||0)+1; rec.banned=true; rec.permanent=false; rec.banUntil=Date.now()+days*86400000; rec.banReason='False Reporting';
+            rs.falseStrikes=0; rs.falseWarned=false;
+            actionText='Dismissed — reporter '+r.by+' BANNED '+days+' days for false reporting ('+strikes+' dismissed)';
+            if (!reporterM.isBot) { for(const [t,name] of sessions) if(name===r.by) sessions.delete(t); presence.delete(r.by);
+              if(typeof removeFromMatch==='function') removeFromMatch(r.by,'False reporting ban'); }
+          } else if (strikes>=3 && !rs.falseWarned) { rs.falseWarned=true; rs.falseWarnings++; rec.warnings=(rec.warnings||0)+1;
+            actionText='Dismissed — reporter '+r.by+' WARNED for false reporting ('+strikes+' dismissed)';
+          } else actionText='Dismissed — false-report strike '+strikes+'/3 for '+r.by;
+          const hist={at:Date.now(),type:'false-report',by:admin.name,reason:actionText};
+          if (reporterM.isBot) rec.history.unshift(hist); else pushHistory(reporterM.account,hist);
+        } else if (r.reporterGuest) actionText='Dismissed — guest reporter, no false-report strikes on a guest';
+      }
+      r.status=status; r.resolvedBy=admin.name; r.resolvedAt=Date.now();
+      r.resolveNote=String(body.note||'').slice(0,300); r.action=actionText;
+      saveModerationRecord(targetM); saveModerationRecord(reporterM);
+      save(MOD_FILE, moderation); audit(admin.name, 'report-' + status, r.target, actionText);
+      return sendJson(res, 200, { ok:true, report:r, action:actionText });
     }
     if (p === '/api/admin/appeal/note' && req.method === 'POST') {
       if (!can(admin,'appealNote')) return sendJson(res, 403, { error: 'No permission to note appeals' });
@@ -1051,7 +1149,7 @@ const server = http.createServer(async (req, res) => {
       const a = findAccount(ap.username);
       if (body.approve) {
         ap.status = 'approved';
-        if (a) { a.banned = false; a.banReason = null; a.xp += 500; a.gift = 'Second Chance Wings + 500 XP'; save(ACCOUNTS_FILE, accounts); }
+        if (a) { ensureAccount(a); a.banned = false; a.permanent=false; a.banUntil=0; a.banReason = null; a.xp += 500; a.gift = 'Second Chance Wings + 500 XP'; save(ACCOUNTS_FILE, accounts); }
         audit(admin.name, 'appeal-approved+gift', ap.username, 'Unbanned + Second Chance Wings + 500 XP');
       } else {
         ap.status = 'denied'; audit(admin.name, 'appeal-denied', ap.username, body.reason || 'Stays banned');

@@ -88,7 +88,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('accept = friends both ways, online status', aFriends.friends.some(x=>x.username==='TeammateTest'&&x.online));
     const teammateAdd = await api('/api/friends/request', { username: 'Teammate' }, a.body.token);
     check('Teammate added by request only', teammateAdd.body.accepted === true);
-    await api('/api/report', { target: 'TeammateTest', reason: 'test report', evidence: { note: 'evidence-test' } }, a.body.token);
+    await api('/api/report', { target: 'TeammateTest', reason: 'Other', note:'test report', context:'match', evidence: { note: 'evidence-test', stats:{elims:2,accuracy:50,headshotPct:10,damage:100}, events:['x'] } }, a.body.token);
     await api('/api/appeal', { username: 'TeammateTest', text: 'please unban test' });
 
     const badAdmin = await api('/api/admin/login', { role: 'Owner', pin: '0000', adminKey: 'test-key' });
@@ -166,6 +166,43 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('staff actions audit-logged', ovStaff.body.audit.some(x => x.action === 'staff-create') &&
       ovStaff.body.audit.some(x => x.action === 'staff-delete'));
 
+
+    // ---- report system E2E ----
+    const guestRep = await api('/api/report', { guest:true, guestName:'GuestTester', target:'EmberFox', reason:'Aimbot', note:'guest saw it', context:'spectate', evidence:{stats:{elims:9,accuracy:90,headshotPct:80,damage:900}} });
+    check('guest report accepted + marked', guestRep.status===200 && !!guestRep.body.reportId);
+    const dupeRep = await api('/api/report', { guest:true, guestName:'GuestTester', target:'EmberFox', reason:'Aimbot', context:'spectate' });
+    check('duplicate report deduped', dupeRep.body.duplicate===true && dupeRep.body.reportId===guestRep.body.reportId);
+    check('self report rejected', (await api('/api/report',{target:'MarkeTest',reason:'Other'},a.body.token)).status===400);
+    check('unknown target rejected', (await api('/api/report',{target:'NoSuchPlayer99',reason:'Other'},a.body.token)).status===404);
+    check('no-login non-guest report rejected', (await api('/api/report',{target:'EmberFox',reason:'Other'})).status===401);
+    const ovRep = await api('/api/admin/overview', null, adm.body.adminToken);
+    const gRep = ovRep.body.reports.find(r=>r.id===guestRep.body.reportId);
+    check('HQ sees guest report + evidence + context', !!gRep && gRep.reporterGuest===true && gRep.context==='spectate' && gRep.evidence.stats.accuracy===90);
+    const confWarn = await api('/api/admin/report/resolve', { id: repId, status:'confirmed', action:'warn' }, adm.body.adminToken);
+    check('confirm+warn applies warning', confWarn.status===200 && /WARNING/.test(confWarn.body.action));
+    check('re-resolve blocked', (await api('/api/admin/report/resolve',{id:repId,status:'dismissed'},adm.body.adminToken)).status===409);
+    const cheater = await api('/api/register', { username:'CheaterTest', pin:'1234' });
+    const aimRep = await api('/api/report', { target:'CheaterTest', reason:'Aimbot', context:'death', evidence:{stats:{accuracy:99}} }, a.body.token);
+    const confBan = await api('/api/admin/report/resolve', { id:aimRep.body.reportId, status:'confirmed', action:'auto' }, adm.body.adminToken);
+    check('confirmed Aimbot = 30-day ban', /BANNED CheaterTest 30 days/.test(confBan.body.action));
+    check('report-banned cannot login', (await api('/api/login',{username:'CheaterTest',pin:'1234'})).status===403);
+    const falseRep = await api('/api/register', { username:'FalseReporter', pin:'1234' });
+    const targets=['EmberFox','QuietQuinn','CopperCat','NightOwl99','PineRunner'];
+    let lastDismiss=null;
+    for (let i=0;i<5;i++){
+      const rr=await api('/api/report',{target:targets[i],reason:'Other',note:'false '+i,context:'lobby'},falseRep.body.token);
+      lastDismiss=await api('/api/admin/report/resolve',{id:rr.body.reportId,status:'dismissed'},adm.body.adminToken);
+      if(i===2) check('3 dismissed = false-report warning', /WARNED/.test(lastDismiss.body.action));
+    }
+    check('5 dismissed = false-report ban', /BANNED 3 days for false reporting/.test(lastDismiss.body.action));
+    check('false-reporter cannot login', (await api('/api/login',{username:'FalseReporter',pin:'1234'})).status===403);
+    const ovRep2 = await api('/api/admin/overview', null, adm.body.adminToken);
+    const frAcct = ovRep2.body.playerAccounts.find(x=>x.username==='FalseReporter');
+    check('HQ reporter record strikes/bans', frAcct.reportStats.dismissed===5 && frAcct.reportStats.falseBans===1 && frAcct.banned===true);
+    // guest report dismiss = no strikes crash
+    const gDismiss = await api('/api/admin/report/resolve',{id:guestRep.body.reportId,status:'dismissed'},adm.body.adminToken);
+    check('guest report dismiss safe', gDismiss.status===200 && /guest reporter/.test(gDismiss.body.action));
+
     // backup export/import + bot moderation
     const bk = await api('/api/admin/backup/export', {}, adm.body.adminToken);
     check('owner exports backup with accounts', bk.status === 200 && bk.body.backup.kind === 'circle-royale-backup' && !!bk.body.backup.accounts.marketest);
@@ -177,7 +214,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('banned bot shows in HQ roster', ovBot.body.botAccounts.find(a => a.username === 'EmberFox').banned === true);
     await api('/api/admin/ban', { username: 'EmberFox', banned: false }, adm.body.adminToken);
     const imp = await api('/api/admin/backup/import', { backup: bk.body.backup }, adm.body.adminToken);
-    check('owner imports backup, counts restored', imp.status === 200 && imp.body.counts.players === 3 && imp.body.counts.bots === 50);
+    check('owner imports backup, counts restored', imp.status === 200 && imp.body.counts.players === 5 && imp.body.counts.bots === 50);
     const loginAfterImport = await api('/api/login', { username: 'MarkeTest', pin: '1234' });
     check('restored account can login with same PIN', loginAfterImport.status === 200);
     // sessions were cleared by import; re-login admin + B for later checks

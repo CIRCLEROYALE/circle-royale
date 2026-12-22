@@ -1,94 +1,325 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CIRCLE ROYALE Admin HQ — REAL</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>CIRCLE ROYALE — Admin HQ</title>
 <style>
-*{box-sizing:border-box}body{font-family:system-ui;background:#0b1026;color:#fff;margin:0;padding:16px}
-input,button,select{padding:10px;border-radius:8px;border:0;margin:4px;font-size:15px}
-button{background:#f59e0b;font-weight:800;cursor:pointer}button.alt{background:#14b8a6}button.danger{background:#dc2626;color:#fff}button.ghost{background:#334155;color:#fff}
-.card{background:#111827;border:1px solid #26324d;border-radius:14px;padding:14px;margin:10px 0}
-.badge{background:#7c2d12;border-radius:99px;padding:2px 9px;font-size:12px}.err{color:#fca5a5}.ok{color:#6ee7b7}
-table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #26324d;text-align:left}
-.tabs button{background:#1e293b;color:#fff}.tabs button.on{background:#f59e0b;color:#111}
+body{font-family:system-ui,Arial,sans-serif;background:#0b1020;color:#eef;margin:0;padding:20px}
+h1{margin:0 0 4px}.sub{color:#9ab;margin-bottom:16px}
+.card{background:#151c33;border:1px solid #2a3560;border-radius:14px;padding:16px;margin:12px 0}
+input,select{background:#0b1020;color:#eef;border:1px solid #3a4670;border-radius:8px;padding:9px;margin:4px 4px 4px 0}
+button{background:#ffb020;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+button.ghost{background:#24305a;color:#eef}button.danger{background:#e5484d;color:#fff}
+.err{color:#ff8a8a;min-height:20px}.ok{color:#7ee2a0}.warn{color:#ffd166}
+.grid{display:flex;gap:12px;flex-wrap:wrap}.stat{flex:1;min-width:130px;text-align:center}
+.stat b{font-size:28px;display:block}.tabs button.on{background:#37c8a3}
+table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #26305a;text-align:left}
+.badge{padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
+.player{background:#1d5c46}.bot{background:#5c4a1d}.banned{background:#7a1f24}
+.hidden{display:none}pre{white-space:pre-wrap;word-break:break-word}a{color:#7ec8ff}
 </style></head><body>
-<h1>🏢 CIRCLE ROYALE Admin HQ <span class="badge">REAL MODE — live server data</span></h1>
-<p>Accounts, reports, and appeals below come <b>automatically</b> from the game server database. No sync codes.</p>
-<div id="login" class="card">
-  <select id="role"><option>Owner</option><option>Admin</option></select>
-  <input id="pin" type="password" placeholder="Role PIN" inputmode="numeric">
-  <input id="key" type="password" placeholder="Admin key">
-  <button onclick="adminLogin()">Sign in to HQ</button>
-  <p id="msg"></p>
-  <p>Sign in with your Owner or Admin credentials.<br>
-  Set real ones when starting server: <code>OWNER_PIN=xxxx ADMIN_PIN=yyyy ADMIN_KEY=secret node server.js</code> (Windows PowerShell: <code>$env:OWNER_PIN="xxxx"; $env:ADMIN_PIN="yyyy"; $env:ADMIN_KEY="secret"; node server.js</code>)</p>
+<h1>👑 CIRCLE ROYALE — Admin HQ</h1>
+<div class="sub">Private. Only people Marke' sends this file/link to. Accounts come live from the game server — real players + bots.</div>
+<div class="card">
+ <label>Game server<br><input id="server" size="42" value="https://circle-royale.onrender.com"></label>
+ <button class="ghost" onclick="checkServer()">Check Server</button>
+ <div id="serverMsg"></div>
 </div>
-<div id="hq" style="display:none">
-  <p>Signed in: <b id="who"></b> <button class="alt" onclick="refresh()">↻ Refresh</button> <span id="counts"></span></p>
-  <div class="tabs">
-    <button class="on" onclick="tab('accounts',this)">Accounts</button>
-    <button onclick="tab('reports',this)">Reports</button>
-    <button onclick="tab('appeals',this)">Appeals</button>
-    <button onclick="tab('matches',this)">Live Matches</button>
-    <button onclick="tab('audit',this)">Audit Log</button>
-  </div>
-  <div id="accounts" class="card"></div>
-  <div id="reports" class="card" style="display:none"></div>
-  <div id="appeals" class="card" style="display:none"></div>
-  <div id="matches" class="card" style="display:none"></div>
-  <div id="audit" class="card" style="display:none"></div>
-  <div id="profile" class="card" style="display:none"></div>
+<div class="card" id="loginCard">
+ <h3>Owner / Admin sign in</h3>
+ <select id="role"><option>Owner</option><option>Admin</option></select>
+ <input id="pin" type="password" inputmode="numeric" placeholder="Role PIN">
+ <input id="key" type="password" placeholder="Admin key" size="28">
+ <button onclick="loginOwner()">Sign In</button>
+ <h3>Staff sign in (Manager / Employee)</h3>
+ <input id="email" type="email" placeholder="Staff email">
+ <input id="code" placeholder="Code Marke' sent you">
+ <button onclick="loginStaff()">Staff Sign In</button>
+ <div class="err" id="loginErr"></div>
+</div>
+<div id="dash" class="hidden">
+ <div class="card"><span id="who"></span>
+  <button class="ghost" onclick="refresh()">↻ Refresh</button>
+  <button class="ghost" onclick="signOut()">Sign Out</button>
+  <span id="updated"></span><div class="warn" id="persistWarn"></div></div>
+ <div class="grid">
+  <div class="card stat"><b id="cPlayers">–</b>Real players</div>
+  <div class="card stat"><b id="cBots">–</b>Bots</div>
+  <div class="card stat"><b id="cOnline">–</b>Online</div>
+  <div class="card stat"><b id="cReports">–</b>Open reports</div>
+  <div class="card stat"><b id="cAppeals">–</b>Pending appeals</div>
+  <div class="card stat"><b id="cMatches">–</b>Live matches</div>
+ </div>
+ <div class="tabs">
+  <button data-t="accounts" class="on" onclick="tab('accounts',this)">Accounts</button>
+  <button data-t="reports" onclick="tab('reports',this)">Reports</button>
+  <button data-t="appeals" onclick="tab('appeals',this)">Appeals</button>
+  <button data-t="matches" onclick="tab('matches',this)">Live Matches</button>
+  <button data-t="staff" onclick="tab('staff',this)">Staff</button>
+  <button data-t="backup" onclick="tab('backup',this)">Backup</button>
+  <button data-t="audit" onclick="tab('audit',this)">Audit</button>
+ </div>
+ <div class="card" id="tab-accounts">
+  <input id="q" maxlength="20" placeholder="Search username (up to 20)…" oninput="renderAccounts()">
+  <select id="filter" onchange="renderAccounts()"><option value="all">All accounts</option>
+   <option value="player">Real players</option><option value="bot">Bots</option></select>
+  <div id="accounts"></div><div id="profile"></div>
+ </div>
+ <div class="card hidden" id="tab-reports"></div>
+ <div class="card hidden" id="tab-appeals"></div>
+ <div class="card hidden" id="tab-matches"></div>
+ <div class="card hidden" id="tab-staff"></div>
+ <div class="card hidden" id="tab-backup">
+  <p>Free-host restarts can wipe server accounts. Export a backup snapshot regularly. <b>Never post the backup file publicly.</b> Import/restore needs a future server update.</p>
+  <button onclick="exportBackup()">Export Backup</button>
+  <input type="file" id="importFile" accept=".json,application/json">
+  <button class="danger" onclick="importBackup()">Import Backup (Owner)</button>
+  <div id="backupMsg"></div>
+ </div>
+ <div class="card hidden" id="tab-audit"></div>
 </div>
 <script>
-let adminToken=null,data=null;
+"use strict";
 const $=id=>document.getElementById(id);
-const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:body?JSON.stringify(body):undefined});return r.json();}
-async function adminLogin(){
-  const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({role:$('role').value,pin:$('pin').value,adminKey:$('key').value})}).then(x=>x.json());
-  if(r.error){$('msg').className='err';$('msg').textContent=r.error;return;}
-  adminToken=r.adminToken;$('who').textContent=r.admin.name+' ('+r.admin.role+')';
-  $('login').style.display='none';$('hq').style.display='block';refresh();setInterval(refresh,15000);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const qn=s=>esc(s).replace(/'/g,"\\'");
+let token=null,me=null,data=null,timer=null;
+if(location.protocol.startsWith("http"))$("server").value=location.origin;
+try{const s=localStorage.getItem("cr-hq-server");if(s&&location.protocol==="file:")$("server").value=s}catch(e){}
+const base=()=>$("server").value.trim().replace(/\/+$/,"");
+async function api(path,opts={}){
+  const r=await fetch(base()+path,{...opts,headers:{"Content-Type":"application/json",
+    ...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});
+  let d=null;try{d=await r.json()}catch(e){}
+  if(!r.ok)throw new Error((d&&d.error)||("Server error "+r.status));
+  return d;
 }
-function tab(id,btn){for(const t of ['accounts','reports','appeals','matches','audit'])$(t).style.display=t===id?'block':'none';
-  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');}
-async function refresh(){data=await api('/api/admin/overview');if(data.error)return;
-  $('counts').textContent='Accounts '+data.accounts.length+' • Online '+data.online.length+' • Open reports '+data.reports.filter(r=>r.status==='open').length+' • Pending appeals '+data.appeals.filter(a=>a.status==='pending').length;
-  $('accounts').innerHTML='<h3>Accounts (auto from server)</h3>'+(data.accounts.length?'<table><tr><th>User</th><th>Level/XP</th><th>Wins/Elims</th><th>Status</th><th>Warnings</th><th>Gift</th><th>Actions</th></tr>'+
-    data.accounts.map(a=>'<tr><td><b>'+esc(a.username)+'</b>'+(a.online?' 🟢':'')+'</td><td>Lv '+a.level+' • '+a.xp+' XP</td><td>'+a.wins+' / '+a.elims+'</td><td>'+(a.banned?'⛔ BANNED '+esc(a.banReason||''):'✅ Active')+'</td><td>'+a.warnings+'</td><td>'+esc(a.gift||'—')+'</td><td>'+
-    (a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>')+
-    ' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button></td></tr>').join('')+'</table>':'<p>No accounts yet — create one in the game and it pops up here automatically.</p>');
-  $('reports').innerHTML='<h3>Reports — click a name for profile</h3>'+(data.reports.length?data.reports.map(r=>'<div class="card"><button class="ghost" onclick="showProfile(\''+esc(r.target)+'\')">'+esc(r.target)+'</button> reported by <button class="ghost" onclick="showProfile(\''+esc(r.by)+'\')">'+esc(r.by)+'</button> — '+esc(r.reason)+' <i>('+esc(r.status)+')</i><br><small>'+new Date(r.at).toLocaleString()+(r.matchId?' • Match '+esc(r.matchId):'')+(r.resolvedBy?' • Resolved by '+esc(r.resolvedBy):'')+'</small>'+
-    (r.evidence?'<details><summary>Evidence</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.evidence,null,2))+'</pre></details>':'<p><small>No evidence attached</small></p>')+
-    (r.status==='open'?'<button class="alt" onclick="resolveReport(\''+r.id+'\',\'confirmed\')">Confirm</button> <button class="ghost" onclick="resolveReport(\''+r.id+'\',\'dismissed\')">Dismiss</button>':'')+'</div>').join(''):'<p>No reports</p>');
-  $('appeals').innerHTML='<h3>Ban Appeals — Marke + Teammate decide together</h3>'+(data.appeals.length?data.appeals.map(a=>'<div class="card"><b>'+esc(a.username)+'</b> <i>('+esc(a.status)+')</i><p>'+esc(a.text)+'</p>'+
-    (a.notes||[]).map(n=>'<p>💬 <b>'+esc(n.by)+':</b> '+esc(n.text)+'</p>').join('')+
-    (a.status==='pending'?'<input id="note-'+a.id+'" placeholder="Discussion note"><button class="ghost" onclick="note(\''+a.id+'\')">Add note</button> '+
-    '<button class="alt" onclick="decide(\''+a.id+'\',true)">✅ Approve: unban + free gift</button> '+
-    '<button class="danger" onclick="decide(\''+a.id+'\',false)">⛔ Deny: stays banned</button>':'')+'</div>').join(''):'<p>No appeals</p>');
-  $('matches').innerHTML='<h3>Live Matches</h3>'+((data.matches||[]).length?data.matches.map(m=>'<div class="card"><b>'+esc(m.id)+'</b> • '+esc(m.mode)+' • '+esc(m.phase)+' • '+m.real+' real + '+m.bots+' bots'+(m.winner?' • Winner '+esc(m.winner):'')+
-    ((m.players||[]).length?'<table><tr><th>Player</th><th>Team</th><th>HP/Shield</th><th>Elims</th><th>Status</th></tr>'+m.players.map(pl=>'<tr><td><button class="ghost" onclick="showProfile(\''+esc(pl.username)+'\')">'+esc(pl.username)+'</button></td><td>'+pl.team+'</td><td>'+pl.hp+' / '+pl.shield+'</td><td>'+pl.elims+'</td><td>'+(pl.alive?(pl.knocked?'Knocked':'Alive'):'Eliminated')+'</td></tr>').join('')+'</table>':'')+'</div>').join(''):'<p>No live matches</p>');
-  $('audit').innerHTML='<h3>Audit Log</h3>'+(data.audit.length?data.audit.map(x=>'<p>'+new Date(x.at).toLocaleString()+' • <b>'+esc(x.by)+'</b> '+esc(x.action)+' → '+esc(x.target)+' '+esc(x.detail)+'</p>').join(''):'<p>Empty</p>');
+async function checkServer(){
+  $("serverMsg").textContent="Checking… (free server can take ~50s to wake)";
+  try{localStorage.setItem("cr-hq-server",base())}catch(e){}
+  try{
+    const r=await fetch(base()+"/health");const d=await r.json();
+    window.__hqVersion=d.hqVersion||"";
+    $("serverMsg").innerHTML=d.ok
+      ?'<span class="ok">✓ Server up — HQ ready · '+(d.playerAccounts??d.accounts??0)
+       +" real players + "+(d.botAccounts??50)+" bots · "+(d.online??0)+" online</span>"
+       +(d.hqVersion==="hq-html-1"?"":'<br><span class="warn">Current live server mode: accounts/reports/appeals/staff/live matches work from this file. Bot list is read-only and backup import needs a future server update — no GitHub needed to use HQ.</span>')
+      :'<span class="err">Server answered but not healthy.</span>';
+  }catch(e){$("serverMsg").innerHTML='<span class="err">Could not reach server — wait for it to wake, check the URL, try again.</span>'}
 }
-function showProfile(username){const a=(data.accounts||[]).find(x=>x.username===username);
-  const el=$('profile');el.style.display='block';
-  if(!a){el.innerHTML='<h3>'+esc(username)+'</h3><p>No server account with that username (may be a bot name in a report).</p>';el.scrollIntoView();return;}
-  const repList=list=>list&&list.length?list.map(r=>'<p>'+new Date(r.at).toLocaleString()+' • '+esc(r.by)+' → '+esc(r.target)+': '+esc(r.reason)+' ('+esc(r.status)+')</p>').join(''):'<p>None</p>';
-  el.innerHTML='<h3>👤 '+esc(a.username)+' '+(a.online?'🟢 online':'⚪ offline')+'</h3>'+
-   '<p>Level '+a.level+' • '+a.xp+' XP • Wins '+a.wins+' • Elims '+a.elims+' • Matches '+(a.matches||0)+'</p>'+
-   '<p>Status: '+(a.banned?'⛔ BANNED '+esc(a.banReason||''):'✅ Active')+' • Warnings '+a.warnings+' • Gift '+esc(a.gift||'—')+'</p>'+
-   '<p>Created: '+(a.createdAt?new Date(a.createdAt).toLocaleString():'—')+' • Last login: '+(a.lastLogin?new Date(a.lastLogin).toLocaleString():'—')+'</p>'+
-   '<p>Friends ('+((a.friendsList||[]).length)+'): '+esc((a.friendsList||[]).join(', ')||'none')+'</p>'+
-   '<h4>Ban / warning history</h4>'+((a.history||[]).length?a.history.map(h=>'<p>'+new Date(h.at).toLocaleString()+' • '+esc(h.type)+' by '+esc(h.by)+': '+esc(h.reason||'')+'</p>').join(''):'<p>Clean history</p>')+
-   '<h4>Reports against them</h4>'+repList(a.reportsAgainst)+'<h4>Reports they filed</h4>'+repList(a.reportsBy)+
-   '<h4>Appeals</h4>'+((a.appeals||[]).length?a.appeals.map(x=>'<p>'+esc(x.status)+': '+esc(x.text)+'</p>').join(''):'<p>None</p>')+
-   (a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>')+
-   ' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button> <button class="ghost" onclick="document.getElementById(\'profile\').style.display=\'none\'">Close profile</button>';
-  el.scrollIntoView();}
-async function ban(username,banned){const reason=banned?prompt('Ban reason?','Banned by Admin HQ'):'';if(banned&&reason===null)return;
-  await api('/api/admin/ban',{username,banned,reason});refresh();}
-async function warn(username){await api('/api/admin/warn',{username,reason:prompt('Warning reason?','Warning')||''});refresh();}
-async function resolveReport(id,status){await api('/api/admin/report/resolve',{id,status});refresh();}
-async function note(id){await api('/api/admin/appeal/note',{id,text:$('note-'+id).value});refresh();}
-async function decide(id,approve){if(!confirm(approve?'Approve appeal? Player unbanned + Second Chance Wings + 500 XP.':'Deny appeal? Player stays banned.'))return;
-  await api('/api/admin/appeal/decide',{id,approve});refresh();}
+async function doLogin(body){
+  $("loginErr").textContent="Signing in…";
+  try{
+    const d=await api("/api/admin/login",{method:"POST",body:JSON.stringify(body)});
+    token=d.adminToken;me=d.admin;
+    $("loginCard").classList.add("hidden");$("dash").classList.remove("hidden");
+    $("who").textContent="Signed in: "+me.name+" ("+me.role+")";
+    await refresh();clearInterval(timer);timer=setInterval(refresh,3000);try{sessionStorage.setItem("cr-hq-token",token);sessionStorage.setItem("cr-hq-me",JSON.stringify(me))}catch(e){};
+  }catch(e){$("loginErr").textContent=/admin key/i.test(e.message)?"Wrong admin key — use the ADMIN_KEY set in Render (not your PIN).":/pin/i.test(e.message)?"Wrong PIN for that role — Owner and Admin PINs are different.":/staff|code|email/i.test(e.message)?e.message+" — check staff email + CR code exactly.":e.message}
+}
+const loginOwner=()=>doLogin({role:$("role").value,pin:$("pin").value.trim(),adminKey:$("key").value});
+const loginStaff=()=>doLogin({email:$("email").value.trim(),code:$("code").value.trim()});
+function signOut(){token=null;me=null;data=null;clearInterval(timer);try{sessionStorage.removeItem("cr-hq-token");sessionStorage.removeItem("cr-hq-me")}catch(e){}
+  $("dash").classList.add("hidden");$("loginCard").classList.remove("hidden");$("loginErr").textContent=""}
+function tab(name,btn){
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b===btn));
+  ["accounts","reports","appeals","matches","staff","backup","audit"]
+    .forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==name));
+}
+const can=p=>me&&(me.permissions||[]).includes(p);
+
+const BOT_ROSTER=['EmberFox','QuietQuinn','CopperCat','NightOwl99','PineRunner','MirrorMara','CrownChaser','HarvestHank','SeaglassSue','IronIvy','MapleMoss','RidgeRex','CinderCleo','KestrelVale','VelvetVic','CopperCoyote','AmberAnt','FrostFern','OnyxOtter','JuniperJay','SableSam','TopazTess','WillowWren','CobaltCole','HazelHawk','RowanRue','FlintFaye','GarnetGus','IndigoIris','JasperJolt','KarmaKite','LumenLou','MagmaMia','NomadNina','OpalOmar','PepperPaz','QuartzQuill','RavenRook','SierraSol','TalonTara','UmberUgo','VaporVera','WickWanda','XenonXan','YarrowYara','ZephyrZed','BrambleBen','CloverCai','DuneDara','EchoElio'];
+function normalizeOverview(d){
+  d.accounts=d.accounts||[];d.reports=d.reports||[];d.appeals=d.appeals||[];
+  d.matches=(d.matches||d.liveMatches||[]).map(m=>({id:m.id||m.matchId||"match",mode:m.mode||"solo",label:m.label||m.mode||"Match",phase:m.phase||"live",real:m.real??m.realCount??(m.players||[]).length,bots:m.bots??m.botCount??0,players:(m.players||[]).map(pl=>typeof pl==="string"?{username:pl,hp:"—",elims:0,status:"In match"}:pl)}));d.staff=d.staff||[];d.audit=d.audit||[];
+  const inMatch=new Set();
+  d.matches.forEach(m=>{(m.botNames||[]).forEach(n=>inMatch.add(n));
+    (m.players||[]).forEach(pl=>{pl.status=pl.status||(pl.alive?(pl.knocked?"Knocked":"Alive"):"Eliminated")})});
+  let players=d.accounts.filter(a=>!a.isBot&&a.kind!=="bot");
+  let bots=d.accounts.filter(a=>a.isBot||a.kind==="bot");
+  d.legacyBots=!bots.length;
+  if(d.legacyBots)bots=BOT_ROSTER.map(username=>({username,isBot:true,kind:"bot",level:"—",wins:"—",elims:"—",xp:0,matches:0,warnings:0,online:inMatch.has(username),status:inMatch.has(username)?"In live match":"Bot (match fill)",readOnly:true}));
+  players.forEach(a=>{a.kind="player";a.isBot=false;a.status=a.status||(a.banned?"Banned":a.online?"Online":"Offline")});
+  bots.forEach(a=>{a.kind="bot";a.isBot=true;a.status=a.status||(a.banned?"Banned":a.online?"In live match":"Bot (match fill)")});
+  d.accounts=[...players,...bots];
+  const onlineCount=Array.isArray(d.online)?d.online.length:(d.counts&&d.counts.online)||players.filter(a=>a.online).length;
+  d.counts={players:players.length,bots:bots.length,online:onlineCount};
+  if(!d.persistence)d.persistence={warning:"Free server restarts can wipe real accounts. Export a snapshot from Backup tab; restoring needs a future server update."};
+  return d;
+}
+async function refresh(){
+  if(!token)return;
+  try{
+    data=normalizeOverview(await api("/api/admin/overview"));
+    $("cPlayers").textContent=data.counts.players;$("cBots").textContent=data.counts.bots;
+    $("cOnline").textContent=data.counts.online;
+    $("cReports").textContent=data.reports.filter(r=>r.status==="open"||!r.status).length;
+    $("cAppeals").textContent=data.appeals.filter(a=>a.status==="pending"||!a.status).length;
+    $("cMatches").textContent=data.matches.length;
+    $("persistWarn").textContent=data.persistence&&data.persistence.warning?"⚠ "+data.persistence.warning:"";
+    $("updated").textContent="updated "+new Date().toLocaleTimeString();
+    renderAccounts();renderReports();renderAppeals();renderMatches();renderStaff();renderAudit();
+  }catch(e){$("updated").innerHTML='<span class="warn">Auto-refresh retrying… '+esc(e.message)+"</span>"}
+}
+function renderAccounts(){
+  if(!data)return;
+  const q=$("q").value.toLowerCase(),f=$("filter").value;
+  const rows=data.accounts.filter(a=>(f==="all"||a.kind===f)&&a.username.toLowerCase().includes(q));
+  $("accounts").innerHTML="<p>"+rows.length+" shown ("+data.counts.players+" real + "+data.counts.bots+" bots)</p>"+
+   "<table><tr><th>Username</th><th>Type</th><th>Level</th><th>Wins</th><th>Elims</th><th>Status</th><th></th></tr>"+
+   rows.map(a=>"<tr><td><a href='#' onclick=\"profile('"+qn(a.username)+"');return false\">"+esc(a.username)+"</a></td>"+
+    "<td><span class='badge "+a.kind+"'>"+(a.isBot?"BOT":"PLAYER")+"</span></td><td>"+a.level+"</td><td>"+a.wins+"</td><td>"+a.elims+"</td>"+
+    "<td>"+(a.banned?"<span class='badge banned'>BANNED</span>":a.online?"Online":esc(a.status||"Offline"))+"</td>"+
+    "<td>"+(!a.readOnly&&can("warn")?"<button class='ghost' onclick=\"act('warn','"+qn(a.username)+"')\">Warn</button>":"")+
+    (!a.readOnly&&can("ban")?"<button class='"+(a.banned?"ghost":"danger")+"' onclick=\"act('ban','"+qn(a.username)+"',"+(!a.banned)+")\">"+(a.banned?"Unban":"Ban")+"</button>":a.readOnly?"<small>read-only</small>":"")+
+    "</td></tr>").join("")+"</table>";
+}
+async function profile(username){
+  try{
+    let a=(data.accounts||[]).find(x=>x.username===username);
+    if(!a||a.readOnly){/* overview already carries profile fields on live server */}
+    else if(window.__hqVersion==="hq-html-1"){try{const d=await api("/api/admin/account?username="+encodeURIComponent(username));a=d.account||a}catch(e){}}
+    if(!a)throw new Error("No account named "+username);
+    $("profile").innerHTML="<div class='card'><h3>"+esc(a.username)+" ("+(a.isBot?"BOT":"PLAYER")+")</h3>"+
+     "<p>Level "+a.level+" · XP "+a.xp+" · Wins "+a.wins+" · Elims "+a.elims+" · Matches "+a.matches+
+     " · Warnings "+(a.warnings||0)+"<br>Status: "+esc(a.status||(a.online?"Online":"Offline"))+
+     (a.createdAt?"<br>Created "+new Date(a.createdAt).toLocaleString():"")+
+     (a.lastLogin?"<br>Last login "+new Date(a.lastLogin).toLocaleString():"")+
+     "<br>Friends: "+esc((a.friendsList||[]).join(", ")||"—")+
+     "<br>Reports against: "+(a.reportsAgainst||[]).length+" · Reports by: "+(a.reportsBy||[]).length+
+     " · Appeals: "+(a.appeals||[]).length+"</p><pre>"+esc(JSON.stringify(a.history||[],null,1))+"</pre></div>";
+  }catch(e){alert(e.message)}
+}
+async function act(kind,username,banned){
+  const reason=prompt(kind==="ban"?(banned?"Ban reason:":"Unban note:"):"Warning reason:","")??"";
+  try{await api("/api/admin/"+kind,{method:"POST",
+    body:JSON.stringify(kind==="ban"?{username,banned,reason}:{username,reason})});refresh()}
+  catch(e){alert(e.message)}
+}
+function preserveInputs(fn){const vals={};let focus=null;
+  document.querySelectorAll("#tab-reports input,#tab-appeals input").forEach(i=>{vals[i.id]=i.value;if(document.activeElement===i)focus=i.id});
+  fn();Object.entries(vals).forEach(([id,v])=>{const el=$(id);if(el)el.value=v});
+  if(focus&&$(focus))$(focus).focus();}
+function evidenceHtml(r){const e=r.evidence;if(!e)return"<p><small>No evidence attached.</small></p>";
+  const st=e.stats||{},ac=e.antiCheat||{};
+  let h="<p><small>Evidence: elims "+(st.elims??"—")+" · accuracy "+(st.accuracy??"—")+"% · headshots "+(st.headshotPct??"—")+"% · damage "+(st.damage??"—")+(e.matchTime?" · match time "+esc(e.matchTime):"")+"</small></p>";
+  if(ac.flags&&ac.flags.length)h+="<p class='warn'>⚠ Anti-cheat flags: "+ac.flags.map(f=>esc(f.kind)+": "+esc(f.detail)).join("; ")+"</p>";
+  if(e.events&&e.events.length)h+="<pre>"+esc(e.events.join("\n"))+"</pre>";
+  return h+"<details><summary>Raw evidence</summary><pre>"+esc(JSON.stringify(e,null,1))+"</pre></details>"}
+function renderReports(){preserveInputs(()=>{
+  const open=data.reports.filter(r=>!r.status||r.status==="open");
+  const done=data.reports.filter(r=>r.status&&r.status!=="open");
+  const card=r=>{const acct=(data.accounts||[]).find(a=>a.username===r.target);
+   const repAcct=(data.accounts||[]).find(a=>a.username===r.by);
+   const rs=repAcct&&repAcct.reportStats;
+   return "<div class='card'><b>"+esc(r.target)+"</b>"+(r.targetIsBot?" <span class='badge bot'>BOT</span>":"")+
+   " reported by "+esc(r.by)+(r.reporterGuest?" <span class='badge'>GUEST</span>":"")+" — <b>"+esc(r.reason)+"</b>"+
+   " · "+esc(r.status||"open")+(r.context?" · from "+esc(r.context):"")+(r.mode?" · "+esc(r.mode):"")+
+   (r.matchId?" · match "+esc(r.matchId):"")+(r.at?" · "+new Date(r.at).toLocaleString():"")+
+   (r.note?"<p>“"+esc(r.note)+"”</p>":"")+evidenceHtml(r)+
+   (rs?"<p><small>Reporter record: filed "+rs.filed+" · confirmed "+rs.confirmed+" · dismissed "+rs.dismissed+" · false strikes "+rs.falseStrikes+"/3</small></p>":"")+
+   (acct?"<p><small>Target: warnings "+(acct.warnings||0)+" · bans "+(acct.bans||0)+(acct.banned?" · <span class='badge banned'>BANNED</span>":"")+"</small></p>":"")+
+   (r.action?"<p class='ok'>"+esc(r.action)+"</p>":"")+
+   (r.resolvedBy?"<p><small>Resolved by "+esc(r.resolvedBy)+"</small></p>":"")+
+   (r.notes||[]).map(n=>"<div>📝 "+esc(n.by)+": "+esc(n.text)+"</div>").join("")+
+   (can("reportNote")?"<br><input id='rn-"+esc(r.id)+"' placeholder='Discussion note'><button class='ghost' onclick=\"note('report','"+esc(r.id)+"')\">Add Note</button>":"")+
+   ((!r.status||r.status==="open")&&can("reportResolve")?
+     "<br><button onclick=\"resolveReport('"+esc(r.id)+"','confirmed','auto')\">Confirm (auto warn/ban)</button>"+
+     "<button class='ghost' onclick=\"resolveReport('"+esc(r.id)+"','confirmed','warn')\">Confirm + Warn</button>"+
+     (can("ban")?"<button class='danger' onclick=\"resolveReport('"+esc(r.id)+"','confirmed','ban')\">Confirm + Ban</button>":"")+
+     "<button class='ghost' onclick=\"resolveReport('"+esc(r.id)+"','dismissed')\">Dismiss (false-report strike)</button>":"")+
+   "</div>"};
+  $("tab-reports").innerHTML="<h3>Reports — "+open.length+" open</h3>"+
+   (open.length?open.map(card).join(""):"<p>No open reports. New reports from the game appear here automatically (auto-refresh 3s).</p>")+
+   (done.length?"<h3>Resolved</h3>"+done.slice(0,30).map(card).join(""):"");});}
+function renderAppeals(){preserveInputs(()=>{
+  $("tab-appeals").innerHTML="<h3>Appeals — Marke' + Admin discuss, then decide</h3>"+
+   (data.appeals.length?data.appeals.map(a=>
+   "<div class='card'><b>"+esc(a.username)+"</b> — "+esc(a.status||"pending")+"<p>"+esc(a.text||a.reason||"")+"</p>"+
+   (a.notes||[]).map(n=>"<div>📝 "+esc(n.by)+": "+esc(n.text)+"</div>").join("")+
+   (can("appealNote")?"<input id='an-"+esc(a.id)+"' placeholder='Discussion note'><button class='ghost' onclick=\"note('appeal','"+esc(a.id)+"')\">Add Note</button>":"")+
+   (can("appealDecide")?"<button onclick=\"decide('"+esc(a.id)+"',true)\">Approve = Unban + Gift</button><button class='danger' onclick=\"decide('"+esc(a.id)+"',false)\">Deny</button>":"")+
+   "</div>").join(""):"<p>No appeals.</p>");});}
+async function note(kind,id){
+  const el=$(kind==="report"?"rn-":"an-")+id;
+  try{await api("/api/admin/"+kind+"/note",{method:"POST",body:JSON.stringify({id,text:el.value})});refresh()}
+  catch(e){alert(e.message)}
+}
+async function resolveReport(id,status,action){
+  if(status==="confirmed"&&action==="ban"&&!confirm("Confirm report and BAN this player?"))return;
+  try{const d=await api("/api/admin/report/resolve",{method:"POST",body:JSON.stringify({id,status,action:action||"auto"})});
+    if(d.action)alert(d.action);refresh()}
+  catch(e){alert(e.message);refresh()}
+}
+async function decide(id,approve){
+  try{await api("/api/admin/appeal/decide",{method:"POST",body:JSON.stringify({id,approve})});refresh()}
+  catch(e){alert(e.message)}
+}
+function renderMatches(){
+  $("tab-matches").innerHTML="<h3>Live Matches</h3>"+(data.matches.length?data.matches.map(m=>
+   "<div class='card'><b>"+esc(m.label||m.mode)+"</b> "+esc(m.id)+" · "+esc(m.phase)+
+   " · "+m.real+" real + "+m.bots+" bots<pre>"+
+   esc(m.players.map(p=>p.username+" HP "+p.hp+" elims "+p.elims+" "+p.status).join("\n"))+"</pre></div>").join("")
+   :"<p>No live matches right now. A match appears here within seconds after a signed-in player presses PLAY (Guest/local matches don't reach the server).</p>");
+}
+function renderStaff(){
+  const list=(data.staff||[]).map(s=>"<tr><td>"+esc(s.name)+"</td><td>"+esc(s.email)+"</td><td>"+esc(s.role)+
+   "</td><td>"+(s.disabled?"Disabled":"Active")+"</td><td>"+
+   (can("staffManage")?"<button class='ghost' onclick=\"staffAct('disable','"+esc(s.id)+"',"+(!s.disabled)+")\">"+(s.disabled?"Enable":"Disable")+"</button>"+
+   "<button class='ghost' onclick=\"staffAct('reset','"+esc(s.id)+"')\">Reset Code</button>"+
+   "<button class='danger' onclick=\"staffAct('delete','"+esc(s.id)+"')\">Delete</button>":"")+"</td></tr>").join("");
+  $("tab-staff").innerHTML="<h3>Staff</h3>"+
+   (can("staffManage")?"<input id='stEmail' type='email' placeholder='Employee/manager email'>"+
+    "<input id='stName' placeholder='Name (optional)'><select id='stRole'><option>Manager</option><option>Employee</option></select>"+
+    "<button onclick='createStaff()'>Create Staff Account</button><div id='staffMsg'></div>"
+    :"<p>Only the Owner creates staff accounts.</p>")+
+   "<table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr>"+list+"</table>";
+}
+async function createStaff(){
+  try{
+    const d=await api("/api/admin/staff/create",{method:"POST",body:JSON.stringify(
+      {email:$("stEmail").value.trim(),name:$("stName").value.trim(),role:$("stRole").value})});
+    $("staffMsg").innerHTML="<span class='ok'>Created. Send them this (shown once):</span><pre>"+esc(d.sendText)+"</pre>";
+    setTimeout(refresh,4000);
+  }catch(e){$("staffMsg").innerHTML="<span class='err'>"+esc(e.message)+"</span>"}
+}
+async function staffAct(kind,id,disabled){
+  if(kind==="delete"&&!confirm("Delete this staff account?"))return;
+  try{
+    const d=await api("/api/admin/staff/"+kind,{method:"POST",body:JSON.stringify({id,disabled})});
+    if(d.sendText)alert(d.sendText);refresh();
+  }catch(e){alert(e.message)}
+}
+async function exportBackup(){
+  try{
+    let backup;
+    if(window.__hqVersion==="hq-html-1"){const d=await api("/api/admin/backup/export",{method:"POST",body:"{}"});backup=d.backup}
+    else backup={kind:"circle-royale-hq-snapshot",exportedAt:new Date().toISOString(),accounts:data.accounts.filter(a=>!a.readOnly),reports:data.reports,appeals:data.appeals,staff:data.staff,audit:data.audit,matches:data.matches};
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));
+    a.download="circle-royale-backup.json";a.click();
+    $("backupMsg").innerHTML="<span class='ok'>Backup snapshot downloaded. Keep it private.</span>"+(window.__hqVersion==="hq-html-1"?"":"<br><span class='warn'>Current live server can't import/restore yet — snapshot is your record until a future server update.</span>");
+  }catch(e){$("backupMsg").innerHTML="<span class='err'>"+esc(e.message)+"</span>"}
+}
+async function importBackup(){
+  const f=$("importFile").files[0];
+  if(!f){$("backupMsg").textContent="Pick the backup file first.";return}
+  if(window.__hqVersion!=="hq-html-1"){$("backupMsg").innerHTML="<span class='warn'>Import/restore isn't available on the current live server. Export snapshot works; nothing was changed.</span>";return}
+  if(!confirm("Import replaces current server accounts/reports/staff. Continue?"))return;
+  try{
+    const backup=JSON.parse(await f.text());
+    const d=await api("/api/admin/backup/import",{method:"POST",body:JSON.stringify({backup})});
+    $("backupMsg").innerHTML="<span class='ok'>Restored: "+d.counts.players+" players + "+d.counts.bots+" bots.</span>";
+    refresh();
+  }catch(e){$("backupMsg").innerHTML="<span class='err'>"+esc(e.message)+"</span>"}
+}
+function renderAudit(){
+  $("tab-audit").innerHTML="<h3>Audit Log</h3><pre>"+
+   esc((data.audit||[]).slice(-100).map(a=>JSON.stringify(a)).join("\n")||"Empty")+"</pre>";
+}
+try{const _t=sessionStorage.getItem("cr-hq-token"),_m=sessionStorage.getItem("cr-hq-me");
+ if(_t&&_m){token=_t;me=JSON.parse(_m);$("loginCard").classList.add("hidden");$("dash").classList.remove("hidden");
+ $("who").textContent="Signed in: "+me.name+" ("+me.role+")";refresh();timer=setInterval(refresh,3000)}}catch(e){}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
+checkServer();
 </script></body></html>
