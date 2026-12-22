@@ -524,7 +524,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
       <button class="btn" id="playBtn">PLAY!</button>
     </div>
   </div>
-  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.5 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
+  <div class="foot">Internet connection required. • CIRCLE ROYALE: LAST ONE STANDING v3.0.6 — Cinderhaven Isle • Mouse + keyboard or PS4 / PS5 / Xbox controller</div>
   <div class="panel" id="modePanel"><div class="card">
     <h2>SELECT MODE</h2>
     <div class="modeGrid">
@@ -17670,7 +17670,10 @@ async function runGenPhase(gen,label,baseFrac,weight,stats){
   while(performance.now()-sliceStart<24){
    var step=gen.next();
    if(step.done){frac=1;break}
-   if(typeof step.value==="number")frac=Math.max(frac,Math.min(1,step.value));
+   /* a yield of 1.0 is progress, NOT completion: generators that
+      yield 1 mid-way (poiExpansion) still have work after it —
+      truncating here is what left Race Isle unbuilt (orange void) */
+   if(typeof step.value==="number")frac=Math.max(frac,Math.min(.999,step.value));
   }
   var sliceMs=performance.now()-sliceStart;
   if(sliceMs>loadStats.maxSliceMs)loadStats.maxSliceMs=Math.round(sliceMs);
@@ -17791,7 +17794,7 @@ async function startLoading(){
    try{setupHorseRace()}catch(e3){
     G.state="play";
     if(G.match&&!G.match.race)G.match.race={phase:"explore",
-     exploreEnd:performance.now()+60000,over:false,
+     exploreEnd:performance.now()+60*1000,over:false,
      finishCount:0,lastCount:0,playerDoneAt:0,wrongWayT:0};
     banner("🐴 HORSE RACE","60 seconds to explore Race Isle!",5200)}
   }else G.state="spawn";
@@ -18382,7 +18385,7 @@ function wireUI(){
  var chalBtn=el('<button class="btn blue small">CHALLENGES</button>');
  menuBtns.appendChild(newsBtn);menuBtns.appendChild(chalBtn);
  var lobby=$("lobby");
- var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard"><h3>🧱 v3.0.5 — RACE ISLE EDGE BLOCKED</h3><ul><li>Horse Race island now has an invisible out-of-bounds barrier: wander too far during explore or the race and you get a TURN BACK warning and bounce back inside — on foot, on your horse, bots too. No swimming off Race Isle.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.4 — REAL RACECOURSE</h3><ul><li>Horse Race map remade like a real track: dirt oval, inner grass, white rails, 12-stall starting gate, grandstand, finish post, furlong markers, infield pond, stables + paddock.</li></ul></div><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
+ var newsPanel=el('<div class="panel" id="newsPanel"><div class="newsCard"><h3>🐴 v3.0.6 — RACE ISLE VISIBLE</h3><ul><li>Horse Race island actually renders now: dirt oval, white rails, grandstand, stables, grass. The loading generator was stopping before building it. Explore is a full 60 seconds and the HUD says RACE ISLE.</li></ul></div><div class="newsCard"><h3>🧱 v3.0.5 — RACE ISLE EDGE BLOCKED</h3><ul><li>Horse Race island now has an invisible out-of-bounds barrier: wander too far during explore or the race and you get a TURN BACK warning and bounce back inside — on foot, on your horse, bots too. No swimming off Race Isle.</li></ul></div><div class="newsCard"><h3>🐴 v3.0.4 — REAL RACECOURSE</h3><ul><li>Horse Race map remade like a real track: dirt oval, inner grass, white rails, 12-stall starting gate, grandstand, finish post, furlong markers, infield pond, stables + paddock.</li></ul></div><div class="newsCard" id="patchV300"><h3>🆕 v3.0 — BIGGER POIs, REAL SKINS, REAL VOICE</h3><ul><li>🏙 <b>Every POI is a district now</b> — footprints ~1.5× wider, 5–10 more enterable buildings/houses each, ring roads, lamps, cars and cover. Burger Town spreads widest with a drive-thru arch, giant fries and soda cup.</li><li>🧍 <b>Skins dressed properly</b> — layered jackets, hoods, shoulder armor, utility belts, shin guards, emblems and per-skin gear (medic cross, mechanic wrench, captain cap, gold crown, horse costume ears/mane/tail).</li><li>🎙 <b>Real player voice on the live server</b> — party voice mesh with push-to-talk, mute and speaking indicators. Offline you still get teammate callouts.</li><li>👥 <b>Friends = real accounts only</b> — ADD searches accounts that actually exist. No bot directory, no fake requests.</li><li>🐴 Horse Race stays on hidden Race Isle (12 racers, 60s explore, 5…GO!, 4 laps, placement XP, 10-win streak Horse Costume). 🍔 Burger Town Only: Jetcar routes to Burger Town, free pistols, 60s loot, no fighting. 🛩 Jetcar spawns from different sides every match. 💃 Emotes stop on their own.</li></ul></div><div class="card" style="max-width:min(700px,96vw)"><h2>PATCH NOTES — v2.6.3 ⭕</h2>'+
   '<p><b>Appeals, bot-fill queues, and Teammate\'s own lobby song.</b></p><ul>'+'<li>⚖ <b>Ban appeal in game</b> — banned screen has a real appeal box: write it, status shows <b>PENDING</b>, and Moderation reviews it. Approved = unbanned + a free gift (exclusive <b>Second Chance Wings</b> back bling + 500 XP on a gift claim screen). Denied = stays banned with Moderation\'s message, and you can appeal again</li>'+'<li>⏱ <b>Public matchmaking bot-fill</b> — queue timer counts up while real players join. If the match isn\'t full of real players after <b>30 seconds</b>, you\'ll see <b>“Filling match with bots...”</b> and bots fill the rest to 100, then loading</li>'+'<li>🎵 <b>Teammate\'s own lobby track</b> — the old sampled music is gone. <b>“Cinderhaven Winter”</b> is Teammate\'s original song, composed inside the game: cozy winter pads, piano, snow-bells. One track from loading screen to lobby, no samples</li>'+'<li>— v2.6.2 below —</li></ul><p><b>Crash fixed + new main menu.</b> Your save can never brick the game again, and opening the game feels like a real game now.</p><ul>'+'<li>🛠 <b>Startup crash fixed</b> — old saves from any version now repair themselves on load instead of stopping the game from starting. Account, progress, friends, voice and settings all carry over</li>'+'<li>▶ <b>New main menu</b> — loading screen, internet check, then a big <b>PLAY</b> button. After PLAY you get <b>GO TO LOBBY</b> and <b>SEE WHAT\'S NEW</b> (these patch notes). No more spawning straight into the lobby. Mouse, Enter key and controller all work</li>'+'<li>🔇 <b>Chest sound fixed for real</b> — the Crown Crate hum no longer stutters, loops or clicks: it fades in smoothly only when you are close, stops clean when the crate opens or you walk away, and bot chest opens far away stay silent. Challenge/matchmaking jingles no longer reuse the chest sound either</li>'+'<li>— v2.6.1 below —</li></ul><p><b>Teammate talks now.</b> Voice chat + friends from v2.6, plus Teammate\'s real voice.</p><ul>'+
    '<li>🔊 <b>Teammate has voice chat too</b> — Teammate actually talks to you: invite accepted in the lobby, drop, loot sharing, enemy spotted, knocked / revive, circle rotate, win and lose. <b>Only when your voice chat is on</b> — mic enabled and unmuted. Mic off or muted = Teammate stays quiet (subtitles only, if subtitles are on). He never talks over your push-to-talk, waits his turn between callouts, and stops the second you mute, leave the lobby, or the match ends. Use <b>TEST TEAMMATE VOICE</b> in 🎙 VOICE CHAT to hear him; his volume follows the Voice volume setting</li>'+
    '<li>— v2.6 below —</li></ul><p><b>Voice chat + friends are here.</b> Still no shop, no payments, nothing to buy — everything is earned by playing.</p><ul>'+
@@ -19488,7 +19491,12 @@ function update(dt){
   if(m.spectating)updateSpectate(dt);
  }
  /* region banner when entering a named place */
- if(G.state==="play"&&p.alive){
+ if(G.state==="play"&&p.alive&&ltmActive("horserace")){
+  var locR=$("locBox");
+  if(locR&&locR.textContent!=="🐴 RACE ISLE")
+   locR.textContent="🐴 RACE ISLE";
+  m.currentPoi="RACE ISLE";
+ }else if(G.state==="play"&&p.alive){
   m.poiTimer-=dt;m.poiBannerCd-=dt;
   if(m.poiTimer<=0){m.poiTimer=.5;
    var nearPoi=null,nearD=1e12;
@@ -26379,7 +26387,7 @@ function* poiExpansionGen29(){
     bulb.castShadow=false;
    }
   }
-  yield .9+.1*((pi+1)/POIS.length);
+  yield .9+.08*((pi+1)/POIS.length);
  }
  window.__poiExpansion={placed:placed.length,perPoi:perPoi};
 }
@@ -26562,7 +26570,8 @@ function decorateRaceTrack30(g,gy){
 }
 
 function buildRaceIsle29(){
- var g=new THREE.Group();world.group.add(g);
+ if(world.raceGroup){world.raceGroup.visible=true;return world.raceGroup}
+ var g=new THREE.Group();g.visible=true;world.group.add(g);
  world.raceGroup=g;
  var C=RACE_C,gy=2.2;
  /* sea + island body */
@@ -26754,6 +26763,11 @@ function buildRaceIsle29(){
  var isleSign=textSprite("🐴 RACE ISLE","#ffc21c",2.0);
  isleSign.position.set(C.x,gy+17,C.z-6);g.add(isleSign);
  decorateRaceTrack30(g,gy);
+ /* far-from-origin scenery: never let frustum culling or a stale
+    frozen matrix hide the racecourse */
+ g.traverse(function(o){o.frustumCulled=false;
+  if(o.matrixAutoUpdate===false){o.matrixAutoUpdate=true;o.updateMatrix()}});
+ g.visible=true;
  window.__raceIsleBuilt=true;
  return g;
 }
@@ -26842,6 +26856,10 @@ function placeOnGrid29(){
 }
 setupHorseRace=function(){
  var m=G.match;if(!m)return;
+ if(!world.raceGroup||!window.__raceIsleBuilt){
+  try{buildRaceIsle29()}catch(e){
+   if(window.console)console.error("Race Isle build failed",e)}}
+ if(world.raceGroup)world.raceGroup.visible=true;
  document.body.classList.add("raceMode");
  $("raceHud").style.display="block";
  /* exactly 12 racers, 12 horses, no guns/health/inventory */
@@ -26898,7 +26916,7 @@ setupHorseRace=function(){
  if($("riftwallBox"))$("riftwallBox").textContent=
   "🐴 HORSE RACE — 12 racers • 4 laps";
  m.race={phase:"explore",
-  exploreEnd:performance.now()+60000,goAt:0,over:false,
+  exploreEnd:performance.now()+60*1000,goAt:0,over:false,
   finishCount:0,lastCount:0,playerDoneAt:0,wrongWayT:0};
  m.raceTime=0;m.racePlace=0;m.raceXp=0;
  setRaceLights29(0);
@@ -29924,6 +29942,18 @@ window.__v29={raceXpForPlace:raceXpForPlace29,
     "phase="+raceM.race.phase);
    toggleInventory(true);
    assert("v2.9 race inventory locked",!G.invOpen);
+   var raceMeshes=0;
+   if(world.raceGroup)world.raceGroup.traverse(function(o){
+    if(o.isMesh)raceMeshes++});
+   assert("v3.0.6 Race Isle built+visible (no orange void), "+
+    "HUD loc + 60s explore",
+    !!world.raceGroup&&world.raceGroup.visible&&
+    raceMeshes>300&&window.__raceIsleBuilt&&
+    document.getElementById("locBox").textContent
+     .indexOf("RACE ISLE")>=0&&
+    raceM.race.exploreEnd-performance.now()>55000,
+    "meshes="+raceMeshes+" loc="+
+    document.getElementById("locBox").textContent);
    v29.placeOnGrid();
    var allMounted=raceM.all.every(function(e){return !!e.riding});
    assert("v2.9 grid: everyone mounted in their spot, countdown",
