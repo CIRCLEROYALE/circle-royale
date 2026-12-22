@@ -69,7 +69,7 @@ Loot placement uses the shared seed for its seeded part.
    gift + 500 XP, deny = stays banned. Everything audit-logged.
 9. **Change the secrets before hosting** (PowerShell):
    ```
-   $env:OWNER_PIN="yourpin"; $env:ADMIN_PIN="kaipin"; $env:ADMIN_KEY="long-secret"; node server.js
+   $env:OWNER_PIN="yourpin"; $env:ADMIN_PIN="teammatepin"; $env:ADMIN_KEY="long-secret"; node server.js
    ```
 
 ## Hosting (Step 3 prep)

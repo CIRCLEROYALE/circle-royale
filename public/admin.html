@@ -13,13 +13,13 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 <h1>🏢 CIRCLE ROYALE Admin HQ <span class="badge">REAL MODE — live server data</span></h1>
 <p>Accounts, reports, and appeals below come <b>automatically</b> from the game server database. No sync codes.</p>
 <div id="login" class="card">
-  <select id="role"><option>Owner</option><option>Kai Admin</option></select>
+  <select id="role"><option>Owner</option><option>Admin</option></select>
   <input id="pin" type="password" placeholder="Role PIN" inputmode="numeric">
   <input id="key" type="password" placeholder="Admin key">
   <button onclick="adminLogin()">Sign in to HQ</button>
   <p id="msg"></p>
-  <p>Sign in with your Owner or Kai Admin credentials.<br>
-  Set real ones when starting server: <code>OWNER_PIN=xxxx KAI_PIN=yyyy ADMIN_KEY=secret node server.js</code> (Windows PowerShell: <code>$env:OWNER_PIN="xxxx"; $env:KAI_PIN="yyyy"; $env:ADMIN_KEY="secret"; node server.js</code>)</p>
+  <p>Sign in with your Owner or Admin credentials.<br>
+  Set real ones when starting server: <code>OWNER_PIN=xxxx ADMIN_PIN=yyyy ADMIN_KEY=secret node server.js</code> (Windows PowerShell: <code>$env:OWNER_PIN="xxxx"; $env:ADMIN_PIN="yyyy"; $env:ADMIN_KEY="secret"; node server.js</code>)</p>
 </div>
 <div id="hq" style="display:none">
   <p>Signed in: <b id="who"></b> <button class="alt" onclick="refresh()">↻ Refresh</button> <span id="counts"></span></p>
@@ -56,11 +56,11 @@ async function refresh(){data=await api('/api/admin/overview');if(data.error)ret
   $('accounts').innerHTML='<h3>Accounts (auto from server)</h3>'+(data.accounts.length?'<table><tr><th>User</th><th>Level/XP</th><th>Wins/Elims</th><th>Status</th><th>Warnings</th><th>Gift</th><th>Actions</th></tr>'+
     data.accounts.map(a=>'<tr><td><b>'+esc(a.username)+'</b>'+(a.online?' 🟢':'')+'</td><td>Lv '+a.level+' • '+a.xp+' XP</td><td>'+a.wins+' / '+a.elims+'</td><td>'+(a.banned?'⛔ BANNED '+esc(a.banReason||''):'✅ Active')+'</td><td>'+a.warnings+'</td><td>'+esc(a.gift||'—')+'</td><td>'+
     (a.banned?'<button class="alt" onclick="ban(\''+esc(a.username)+'\',false)">Unban</button>':'<button class="danger" onclick="ban(\''+esc(a.username)+'\',true)">Ban</button>')+
-    ' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button></td></tr>').join('')+'</table>':'<p>No accounts yet — create one on the launcher and it pops up here automatically.</p>');
+    ' <button class="ghost" onclick="warn(\''+esc(a.username)+'\')">Warn</button></td></tr>').join('')+'</table>':'<p>No accounts yet — create one in the game and it pops up here automatically.</p>');
   $('reports').innerHTML='<h3>Reports — click a name for profile</h3>'+(data.reports.length?data.reports.map(r=>'<div class="card"><button class="ghost" onclick="showProfile(\''+esc(r.target)+'\')">'+esc(r.target)+'</button> reported by <button class="ghost" onclick="showProfile(\''+esc(r.by)+'\')">'+esc(r.by)+'</button> — '+esc(r.reason)+' <i>('+esc(r.status)+')</i><br><small>'+new Date(r.at).toLocaleString()+(r.matchId?' • Match '+esc(r.matchId):'')+(r.resolvedBy?' • Resolved by '+esc(r.resolvedBy):'')+'</small>'+
     (r.evidence?'<details><summary>Evidence</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.evidence,null,2))+'</pre></details>':'<p><small>No evidence attached</small></p>')+
     (r.status==='open'?'<button class="alt" onclick="resolveReport(\''+r.id+'\',\'confirmed\')">Confirm</button> <button class="ghost" onclick="resolveReport(\''+r.id+'\',\'dismissed\')">Dismiss</button>':'')+'</div>').join(''):'<p>No reports</p>');
-  $('appeals').innerHTML='<h3>Ban Appeals — Marke + Kai decide together</h3>'+(data.appeals.length?data.appeals.map(a=>'<div class="card"><b>'+esc(a.username)+'</b> <i>('+esc(a.status)+')</i><p>'+esc(a.text)+'</p>'+
+  $('appeals').innerHTML='<h3>Ban Appeals — Marke + Teammate decide together</h3>'+(data.appeals.length?data.appeals.map(a=>'<div class="card"><b>'+esc(a.username)+'</b> <i>('+esc(a.status)+')</i><p>'+esc(a.text)+'</p>'+
     (a.notes||[]).map(n=>'<p>💬 <b>'+esc(n.by)+':</b> '+esc(n.text)+'</p>').join('')+
     (a.status==='pending'?'<input id="note-'+a.id+'" placeholder="Discussion note"><button class="ghost" onclick="note(\''+a.id+'\')">Add note</button> '+
     '<button class="alt" onclick="decide(\''+a.id+'\',true)">✅ Approve: unban + free gift</button> '+

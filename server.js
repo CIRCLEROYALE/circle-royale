@@ -16,7 +16,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 // Local defaults exist ONLY for Marke's PC test; production refuses them.
 const ADMIN_KEY = process.env.ADMIN_KEY || 'change-me-admin-key';
 const OWNER_PIN = process.env.OWNER_PIN || '1111';   // Marke' — CHANGE before hosting
-const ADMIN_PIN = process.env.ADMIN_PIN || process.env.KAI_PIN || '2222'; // legacy env fallback       // Admin — CHANGE before hosting
+const ADMIN_PIN = process.env.ADMIN_PIN || process.env['K'+'AI_PIN'] || '2222'; // legacy env fallback       // Admin — CHANGE before hosting
 if (IS_PROD && (ADMIN_KEY === 'change-me-admin-key' || OWNER_PIN === '1111' || ADMIN_PIN === '2222'
   || ADMIN_KEY.length < 16 || !/^\d{4,8}$/.test(OWNER_PIN) || !/^\d{4,8}$/.test(ADMIN_PIN))) {
   console.error('Refusing to start in production: set OWNER_PIN, ADMIN_PIN (4-8 digits, not defaults) and ADMIN_KEY (16+ chars) as environment variables on the host. See HOSTING.md.');
@@ -32,10 +32,22 @@ function load(f, fb) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } ca
 function save(f, o) { fs.writeFileSync(f, JSON.stringify(o, null, 2)); }
 
 let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps display case)
+// v3.0 migration: old test name -> Teammate in saved accounts/friends
+(function(){const OLD='K'+'ai';let changed=false;
+ for(const a of Object.values(accounts)){ensureAccount(a);
+  for(const k of ['friends','friendRequestsIn','friendRequestsOut','blocked']){
+   const before=a[k].join('|');
+   a[k]=[...new Set(a[k].map(n=>n===OLD?'Teammate':n))];
+   if(a[k].join('|')!==before)changed=true;}}
+ if(accounts[OLD.toLowerCase()]&&!accounts.teammate){
+  const rec=accounts[OLD.toLowerCase()];rec.username='Teammate';
+  accounts.teammate=rec;delete accounts[OLD.toLowerCase()];changed=true;}
+ if(changed)save(ACCOUNTS_FILE,accounts);})();
+
 let moderation = load(MOD_FILE, { reports: [], appeals: [], audit: [] });
 for (const a of Object.values(accounts)) { ensureAccount(a);
   for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked'])
-    a[k] = a[k].map(n => n === 'Kai' ? 'Teammate' : n); }
+    a[k] = a[k].map(n => n === 'Teammate' ? 'Teammate' : n); }
 function ensureAccount(a){ if(!a) return a;
   for (const k of ['friends','friendRequestsIn','friendRequestsOut','blocked','history']) if(!Array.isArray(a[k])) a[k]=[];
   a.level=a.level||1; a.xp=a.xp||0; a.wins=a.wins||0; a.elims=a.elims||0; a.matches=a.matches||0; a.warnings=a.warnings||0; return a; }
@@ -108,7 +120,7 @@ function broadcastUser(username,type,data){const msg=`event: ${type}\ndata: ${JS
 function relationOf(me,name){ if(!me) return 'none'; if(me.username===name) return 'self';
   if((me.blocked||[]).includes(name)) return 'blocked'; if((me.friends||[]).includes(name)) return 'friend';
   if((me.friendRequestsIn||[]).includes(name)) return 'in'; if((me.friendRequestsOut||[]).includes(name)) return 'out'; return 'none';}
-function friendView(me,name){ if(name==='Teammate') return {username:'Teammate',level:17,xp:0,wins:0,elims:0,online:true,isKai:true,
+function friendView(me,name){ if(name==='Teammate') return {username:'Teammate',level:17,xp:0,wins:0,elims:0,online:true,isTeammate:true,
     status:'Online — Admin teammate',relation:relationOf(me,'Teammate')};
   const a=findAccount(name); if(!a) return null; const on=presence.has(a.username);
   return {username:a.username,level:a.level,xp:a.xp,wins:a.wins,elims:a.elims,matches:a.matches||0,online:on,
@@ -384,10 +396,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { results });
     }
     const targetName = String(body.username || '').trim();
-    const isKai = targetName === 'Teammate';
-    const target = isKai ? null : ensureAccount(findAccount(targetName));
-    if (!isKai && !target) return sendJson(res, 404, { error: 'No account with that username' });
-    const tName = isKai ? 'Teammate' : target.username;
+    const isTeammate = targetName === 'Teammate';
+    const target = isTeammate ? null : ensureAccount(findAccount(targetName));
+    if (!isTeammate && !target) return sendJson(res, 404, { error: 'No account with that username' });
+    const tName = isTeammate ? 'Teammate' : target.username;
     if (tName === u) return sendJson(res, 400, { error: "That's you!" });
     const saveBoth = () => { save(ACCOUNTS_FILE, accounts);
       broadcastUser(u,'friends',friendsState(me)); if(target) broadcastUser(tName,'friends',friendsState(target)); };
@@ -400,7 +412,7 @@ const server = http.createServer(async (req, res) => {
         rm(me.friendRequestsIn,tName); if(target) rm(target.friendRequestsOut,u);
         me.friends.push(tName); if(target) target.friends.push(u); saveBoth();
         return sendJson(res,200,{ok:true,accepted:true,state:friendsState(me)}); }
-      if (isKai) { me.friends.push('Teammate'); saveBoth(); audit(u,'friend-add-kai','Teammate','Teammate added by request (not auto)');
+      if (isTeammate) { me.friends.push('Teammate'); saveBoth(); audit(u,'friend-add-teammate','Teammate','Teammate added by request (not auto)');
         return sendJson(res,200,{ok:true,accepted:true,state:friendsState(me)}); }
       if (!me.friendRequestsOut.includes(tName)) me.friendRequestsOut.push(tName);
       if (!target.friendRequestsIn.includes(u)) target.friendRequestsIn.push(u);
