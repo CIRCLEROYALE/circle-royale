@@ -359,13 +359,15 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
 #lobby .bar{padding:12px 16px;flex-wrap:nowrap;z-index:6;pointer-events:none}
 #lobby .bar .pill{white-space:nowrap;pointer-events:auto}
 #lvlText{display:none!important} /* profile banner carries name + level */
-#eventBanner{top:12px!important;font-size:min(14px,3.4vw)!important;
- padding:7px 18px!important;z-index:6!important}
-#profileBanner{top:52px!important;width:min(480px,92vw);
- padding:7px 22px 8px!important;z-index:6!important}
-#profileBanner b{font-size:18px!important}
-#friendsPanel{top:58px;right:16px;width:282px;padding:12px 14px;
- max-height:calc(100vh - 58px - 200px);overflow-y:auto;overflow-x:hidden;
+#eventBanner{top:10px!important;font-size:min(13px,3.2vw)!important;
+ padding:6px 16px!important;z-index:6!important;max-width:min(560px,92vw);
+ overflow:hidden;text-overflow:ellipsis}
+#profileBanner{top:48px!important;width:min(440px,92vw);
+ padding:6px 20px 7px!important;z-index:6!important}
+#profileBanner b{font-size:16px!important}
+#profileBanner span{font-size:11px!important}
+#friendsPanel{top:58px;right:16px;width:256px;padding:10px 12px;
+ max-height:calc(100vh - 58px - 210px);overflow-y:auto;overflow-x:hidden;
  transform:skewX(-2deg);z-index:7}
 .frHead{display:flex;justify-content:space-between;align-items:center;
  margin-bottom:10px}
@@ -402,16 +404,17 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
 #lobby .foot{bottom:5px;font-size:11px;z-index:6}
 @media(max-width:1100px){
  #lobbyBottom{grid-template-columns:minmax(0,1fr) 238px;gap:12px}
- #friendsPanel{width:254px}
- #profileBanner{width:min(420px,58vw)}
+ #friendsPanel{width:238px}
+ #profileBanner{left:12px!important;transform:skewX(-8deg)!important;
+  width:min(440px,calc(100vw - 292px));text-align:left}
  .menuBtns .btn{font-size:12px;padding:8px 4px}
  #playBtn{font-size:28px;padding:12px 18px}
 }
 @media(max-width:860px){
- #friendsPanel{top:58px;right:10px;width:238px;
+ #friendsPanel{top:58px;right:10px;width:228px;
   max-height:calc(100vh - 58px - 248px)}
  #profileBanner{left:12px!important;transform:skewX(-8deg)!important;
-  width:calc(100vw - 278px);padding:6px 14px 7px!important;text-align:left}
+  width:calc(100vw - 262px);padding:6px 14px 7px!important;text-align:left}
  #profileBanner b{font-size:15px!important}
  #lobbyBottom{grid-template-columns:minmax(0,1fr);gap:8px;
   padding:10px 12px calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -422,9 +425,10 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
  #eventBanner{display:none}
 }
 @media(max-width:560px){
- #profileBanner{top:50px!important;width:calc(100vw - 24px)}
- #friendsPanel{top:122px;width:min(252px,74vw);
-  max-height:calc(100vh - 122px - 348px)}
+ #profileBanner{top:48px!important;left:12px!important;
+  width:calc(100vw - 24px);text-align:center}
+ #friendsPanel{top:118px;width:min(240px,72vw);
+  max-height:calc(100vh - 118px - 348px)}
  .menuBtns{grid-template-columns:repeat(2,minmax(0,1fr))}
  .menuBtns .btn{font-size:12.5px;min-height:40px}
  #skinRow{width:100%;justify-content:space-between}
@@ -432,7 +436,7 @@ body.cb-tritan #game canvas{filter:url(#cbTritan)}
  #lobby .bar .pill{font-size:12px;padding:7px 10px}
 }
 @media(max-height:700px) and (min-width:861px){
- #profileBanner{top:48px!important;padding:5px 20px 6px!important}
+ #profileBanner{top:46px!important;padding:5px 18px 6px!important}
  #friendsPanel{max-height:calc(100vh - 58px - 158px)}
  #lobbyBottom{padding-top:8px}
  .menuBtns .btn{min-height:34px;font-size:12.5px;padding:6px 6px}
@@ -6948,7 +6952,7 @@ function makeGLBCharacter(skin,opts){
  var bones={},rest={};
  ["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand",
   "RightShoulder","RightArm","RightForeArm","RightHand","LeftUpLeg","LeftLeg","LeftFoot",
-  "RightUpLeg","RightLeg","RightFoot"].forEach(function(n){
+  "LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"].forEach(function(n){
    var b=glbBone(model,n);bones[n]=b;
    if(b){b.updateWorldMatrix(true,false);
     rest[n]={q:b.quaternion.clone(),
@@ -6993,13 +6997,7 @@ function syncGLBBones(ch){
   _q1.setFromEuler(_e1.set(a[1],a[2],a[3]));_q2.copy(ch.group.getWorldQuaternion(new THREE.Quaternion())).multiply(_q1).multiply(r.wq);
   b.parent.updateWorldMatrix(true,false);
   b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(_q2));});
- /* gun holder follows proxy elbow world transform (keeps proven gun basis) */
- ch.elbowR.updateWorldMatrix(true,false);
- var gp=new THREE.Vector3(0,-.47,.06).applyMatrix4(ch.elbowR.matrixWorld);
- ch.body.updateWorldMatrix(true,false);
- ch.gunHolder.position.copy(ch.body.worldToLocal(gp.clone()));
- ch.gunHolder.quaternion.copy(ch.body.getWorldQuaternion(new THREE.Quaternion()).invert()
-   .multiply(ch.elbowR.getWorldQuaternion(new THREE.Quaternion())));
+ /* v4.5.0: gun prop is placed only by RigSpec.solveFinal */
 }
 
 function makeCharacter(skin,opts){
@@ -7686,7 +7684,7 @@ function animateChar(ch,speed,t,aiming,knocked,opts){
      (aiming overrides the arms so you can still shoot) */
   var bob=Math.abs(Math.sin(t*(opts.riding>12?9:6)))*.07*clamp(opts.riding/11,0,1.4);
   P.hipLx=-.95;P.hipRx=-.95;P.kneeLx=1.3;P.kneeRx=1.3; /* v4.4.2 thighs forward */
-  P.bodyY=-.04+bob;P.bodyX=.14;P.headX=-.06;
+  P.bodyY=-.04+bob;P.bodyX=.14-(opts.seatPitch||0)*.45;P.bodyZ=-(opts.seatRoll||0)*.45;P.headX=-.06;
   if(aiming&&hasGun){
    P.shRx=-1.42;P.elRx=-.12;P.shRz=-.06;
    P.shLx=-1.28;P.elLx=-.42;P.shLz=.38;P.torsoY=-.22;
@@ -11816,7 +11814,9 @@ function makeHorse(color){
   legs.push(hip);knees.push(knee);
  });
  g.traverse(function(m){if(m.isMesh)m.castShadow=true});
- var parts={body:body,neck:neck,head:head,ears:ears,mane:mane,
+ var seatSocket=new THREE.Group();seatSocket.name="seatSocket";
+ seatSocket.position.set(0,1.40,-.26);g.add(seatSocket);
+ var parts={body:body,neck:neck,head:head,ears:ears,mane:mane,seatSocket:seatSocket,
   tail:tail,tailSegs:tailSegs,legs:legs,knees:knees,reins:reins,
   seat:seat};
  g.userData.parts=parts;
@@ -12069,7 +12069,12 @@ function updateHorses(dt){
   }
   /* rider sits in the saddle and travels with the horse */
   if(rider){
-   rider.pos.set(h.x-Math.sin(h.yaw)*.26,groundY+(h.airY||0)+(h.bobY||0)+1.40,h.z-Math.cos(h.yaw)*.26);
+   /* v4.5.0 seat socket: rider inherits horse bob/pitch/roll */
+   var sock=hp&&hp.seatSocket;
+   if(sock){h.g.updateWorldMatrix(true,false);
+    rider.pos.copy(sock.getWorldPosition(new THREE.Vector3()));
+   }else rider.pos.set(h.x-Math.sin(h.yaw)*.26,groundY+(h.airY||0)+(h.bobY||0)+1.40,h.z-Math.cos(h.yaw)*.26);
+   rider.seatPitch=pitch*.85;rider.seatRoll=roll*.85;rider.seatBob=bobY;
    rider.yaw=h.yaw;
    rider.speedNow=h.speed;
    rider.onGround=h.onGround;
@@ -12311,21 +12316,23 @@ function buildLobby(){
    var nr=new THREE.Mesh(new THREE.RingGeometry(rr-.16,rr,56),
     new THREE.MeshBasicMaterial({color:0x19b8ff,side:THREE.DoubleSide,fog:false}));
    nr.rotation.x=-Math.PI/2;nr.position.y=.06;lobbyGroup.add(nr)});
-  [-17,17].forEach(function(ax){
-   box(lobbyGroup,1.1,8,1.1,0x39445c,ax-3,3,-8);box(lobbyGroup,1.1,8,1.1,0x39445c,ax+3,3,-8);
-   box(lobbyGroup,7.4,1.1,1.1,0x39445c,ax,7.2,-8);
-   box(lobbyGroup,7.5,.22,.22,mat(0x19b8ff,.3,0x0a8fa8),ax,6.55,-7.4,0,false)});
-  [[-13,-13],[13,-13],[-7,-16],[7,-16]].forEach(function(o){
-   var cliff=new THREE.Mesh(new THREE.DodecahedronGeometry(4.6,0),mat(0x7a6a72,.95));
-   cliff.position.set(o[0],2.4,o[1]);cliff.scale.y=1.35;cliff.castShadow=true;lobbyGroup.add(cliff)});
-  [[-15,-5],[15,-5],[-10,-12],[10,-12]].forEach(function(o){
+  /* v4.4.3: backdrop pulled back + scaled down so nothing crowds
+     the podium/skin sightline (was rocks r4.6 at x+-7..13,z-13..-16) */
+  [-19.5,19.5].forEach(function(ax){
+   box(lobbyGroup,1.1,8,1.1,0x39445c,ax-3,3,-11);box(lobbyGroup,1.1,8,1.1,0x39445c,ax+3,3,-11);
+   box(lobbyGroup,7.4,1.1,1.1,0x39445c,ax,7.2,-11);
+   box(lobbyGroup,7.5,.22,.22,mat(0x19b8ff,.3,0x0a8fa8),ax,6.55,-10.4,0,false)});
+  [[-19,-22,3.2],[19,-22,3.2],[-12.5,-25,2.6],[12.5,-25,2.6]].forEach(function(o){
+   var cliff=new THREE.Mesh(new THREE.DodecahedronGeometry(o[2],0),mat(0x7a6a72,.95));
+   cliff.position.set(o[0],1.5,o[1]);cliff.scale.y=1.15;cliff.castShadow=true;lobbyGroup.add(cliff)});
+  [[-18,-9],[18,-9],[-14,-18],[14,-18]].forEach(function(o){
    cyl(lobbyGroup,.22,.34,6,0x8a6a42,o[0],3,o[1],8);
    for(var lf=0;lf<6;lf++){var leaf=box(lobbyGroup,3.2,.1,.65,0x2e9a4a,
     o[0]+Math.cos(lf)*1.25,6.3,o[1]+Math.sin(lf)*1.25,-lf,false);leaf.rotation.z=.45}});
-  var logo=textSprite("CIRCLE ROYALE","#ffffff",2.4);logo.position.set(0,9.2,-15);lobbyGroup.add(logo);
-  var logoRing=new THREE.Mesh(new THREE.TorusGeometry(5.6,.16,8,48),
+  var logo=textSprite("CIRCLE ROYALE","#ffffff",2.4);logo.position.set(0,10.4,-22);lobbyGroup.add(logo);
+  var logoRing=new THREE.Mesh(new THREE.TorusGeometry(5.0,.16,8,48),
    new THREE.MeshBasicMaterial({color:0x19b8ff,fog:false}));
-  logoRing.position.set(0,8.6,-15.4);lobbyGroup.add(logoRing);
+  logoRing.position.set(0,9.8,-22.4);lobbyGroup.add(logoRing);
  })();
  /* rim lights: teal left, warm right */
  var rimL=new THREE.PointLight(0x19d3c5,420,70,1.8);rimL.position.set(-13,7,-7);lobbyGroup.add(rimL);
@@ -12347,7 +12354,7 @@ function buildLobby(){
   disc.material=mat(0x39445c,.4);
   floor.material=mat(0x2a3448,.45);
   /* decorated tree beside the podium */
-  var tree=new THREE.Group();tree.position.set(-15.5,0,-11);tree.scale.setScalar(.48);lobbyGroup.add(tree);
+  var tree=new THREE.Group();tree.position.set(-17.5,0,-14);tree.scale.setScalar(.46);lobbyGroup.add(tree);
   cyl(tree,.22,.3,1.1,mat(0x5d4037,.9),0,.55,0,8);
   [[2.3,2.2],[1.75,3.5],[1.2,4.7]].forEach(function(l){
    var cone=new THREE.Mesh(new THREE.ConeGeometry(l[0],2.4,14),mat(0x2e5d3e,.95));
@@ -19755,12 +19762,13 @@ function update(dt){
   if(Math.abs(camera.fov-58)>.1){camera.fov=lerp(camera.fov,58,dt*4);camera.updateProjectionMatrix()}
   var rosterN=(typeof partyRoster==="function")?partyRoster().length:partySize();
   var halfW=[1.25,3.05,5.0,7.0][clamp(rosterN,1,4)-1];
-  var halfH=lobbyEmoteT>0?1.7:1.42;
+  var halfH=lobbyEmoteT>0?1.85:1.52; /* v4.4.3 incl. nameplate top (2.89) */
   var tanV=Math.tan(29*Math.PI/180),tanH=tanV*innerWidth/innerHeight;
   var fp=document.getElementById("friendsPanel");
-  var panelOpen=fp&&!fp.classList.contains("collapsed")&&innerWidth>860;
-  var stageL=14,stageR=innerWidth-(panelOpen?330:14);
-  var stageT=innerWidth<=560?152:128;
+  var panelOpen=fp&&!fp.classList.contains("collapsed")&&innerWidth>560;
+  var panelW=innerWidth<=860?228:innerWidth<=1100?238:256;
+  var stageL=14,stageR=innerWidth-(panelOpen?panelW+34:14);
+  var stageT=innerWidth<=560?176:innerWidth<=860?150:140;
   var bottomH=innerWidth<=560?336:innerWidth<=860?240:
    innerHeight<=700?154:192;
   var stageB=innerHeight-bottomH;
@@ -19949,6 +19957,9 @@ function update(dt){
    var ddY=((e.yaw-curY+Math.PI*3)%(Math.PI*2))-Math.PI;
    e.char.group.rotation.y=curY+ddY*Math.min(1,dt*10);
   }
+  e.char.group.rotation.order="YXZ";
+  e.char.group.rotation.x=e.riding?(e.seatPitch||0):0;
+  e.char.group.rotation.z=e.riding?(e.seatRoll||0):0;
   var aiming=e.isPlayer?(input.ads||input.firing):!!e.targetEnemy;
   if(e.landT>0)e.landT-=dt;
   if(e.pickupT>0)e.pickupT-=dt;
@@ -19967,7 +19978,7 @@ function update(dt){
    emote:e.emoteT>0,emoteKind:e.emoteKind,emoteAge:e.emoteAge||0,recoil:Math.max(0,e.recoilT||0),
    crouch:e.isPlayer?(input.crouchAmt||0):(e.crouchAmt||0),
    knockT:e.knocked?(e.knockT=(e.knockT||0)+dt):0,
-   riding:e.riding?Math.max(.01,e.riding.speed):0,
+   riding:e.riding?Math.max(.01,e.riding.speed):0,seatPitch:e.seatPitch||0,seatRoll:e.seatRoll||0,
    swing:e.swingT>0?e.swingT:null})}catch(animErr){
    if(window.console)console.warn("[anim] recovered",e.name,animErr&&animErr.message)}
   /* nameplate + health bar when close enough to read */
@@ -23542,7 +23553,7 @@ function mountHorse(e,h){
   return false;
  }
  if(e.channel)e.channel=null;
- e.riding=h;h.rider=e;h.fleeT=0;h.ctrl=null;e.horseGoal=null;
+ e.riding=h;h.rider=e;h.fleeT=0;h.ctrl=null;e.horseGoal=null;e.seatPitch=0;e.seatRoll=0;e.seatBob=0;
  e.crouching=false;
  e.pos.set(h.x-Math.sin(h.yaw)*.26,groundH(h.x,h.z)+(h.bobY||0)+1.40,h.z-Math.cos(h.yaw)*.26);
  e.yaw=h.yaw;
@@ -23559,7 +23570,7 @@ function mountHorse(e,h){
 }
 function dismountHorse(e,forced){
  var h=e.riding;if(!h)return false;
- e.riding=null;
+ e.riding=null;e.seatPitch=0;e.seatRoll=0;e.seatBob=0;
  if(h.rider===e)h.rider=null;
  h.ctrl=null;
  var sideX=Math.cos(h.yaw)*1.9,sideZ=-Math.sin(h.yaw)*1.9;
@@ -32566,74 +32577,140 @@ try{
 })();
 </script>
 <script>
+
 "use strict";
-/* ===== v3.3.1 TWO-HAND GUN HOLD =====
-   The gun no longer floats off one forearm. It is placed in body
-   space per state (lobby low-ready / walk / sprint / aim / ADS /
-   reload / crouch / airborne), then BOTH arms are solved with
-   two-bone IK onto the weapon's real grip + foregrip anchors:
-   trigger hand (character right, armL proxy / RightArm bone) on
-   the pistol grip, support hand (character left, armR proxy /
-   LeftArm bone) on the foregrip/handguard/pump. Reload moves the
-   support hand grip -> magazine -> belt pouch -> magazine.
-   Works for procedural skins, the 4 GLB hero skins (bone lengths
-   measured from the actual rig), player, Teammate, lobby party
-   and every bot, all weapon kinds. */
+/* ===== v4.5.0 RigSpec: ONE rig system =====
+   Canonical 22-bone mixamorig skeleton (shared by all 10 Blender
+   skins), ONE final pose-solver path, gun as a rigged prop.
+   Order per frame: procedural pose -> Mixamo locomotion (body/legs)
+   -> channel body shaping -> RigSpec.solveFinal (arms + prop).
+   The old stacked gun wrapper / Mixamo gun placement / channel Euler
+   arm writes are gone: every state (idle/aim/crouch/walk/sprint/
+   airborne/reload/drink/heal/revive/pickup/riding-reins/sling)
+   resolves its two hand targets here, clamps them inside measured
+   arm reach, solves two-bone IK for BOTH the procedural proxies
+   and the GLB bones, and orients wrist/palm. Bots and the
+   procedural fallback use the exact same path (proxy lengths). */
 (function(){
 try{
- if(typeof animateChar!=="function"||animateChar.__gun331)return;
- /* grip = model-space z of the pistol grip; fore/mag = model-space
-    [x,y,z] of the support-hand and magazine anchors (barrel -Z). */
- var ANCH={
-  ar:       {grip:.24,fore:[0,-.12,-.35],mag:[0,-.38,-.22]},
-  pump:     {grip:.20,fore:[0,-.05,-.39],mag:[0,-.14,-.30]},
-  sniper:   {grip:.30,fore:[0,-.04,-.29],mag:[0,-.30,-.02]},
-  smg:      {grip:.16,fore:[0,-.14,-.36],mag:[0,-.40,-.14]},
-  pistol:   {grip:.10,fore:[0,-.30,.06], mag:[0,-.36,.12]},
-  rocket:   {grip:.18,fore:[0,-.20,-.45],mag:[0,-.24,-.30]},
-  frostbite:{grip:.24,fore:[0,-.06,-.35],mag:[0,-.38,-.22]},
-  peppermint:{grip:.16,fore:[0,-.10,-.36],mag:[0,-.40,-.14]},
-  icicle:   {grip:.28,fore:[0,-.04,-.31],mag:[0,-.30,-.02]},
-  snowball: {grip:.20,fore:[0,-.20,-.41],mag:[0,-.24,-.25]},
-  blizzard: {grip:.20,fore:[0,-.22,-.43],mag:[0,-.26,-.30]}
- };
- function anch(kind){return ANCH[kind]||ANCH.ar}
- /* model anchor -> gunHolder-local (gm is rotY PI, pos y=.17,z=grip) */
+ if(window.__crRig)return;
+ /* ---- canonical skeleton: name -> parent (22 bones) ---- */
+ var BONES=[
+  ["Hips",null],["Spine","Hips"],["Spine1","Spine"],["Spine2","Spine1"],
+  ["Neck","Spine2"],["Head","Neck"],
+  ["LeftShoulder","Spine2"],["LeftArm","LeftShoulder"],
+  ["LeftForeArm","LeftArm"],["LeftHand","LeftForeArm"],
+  ["RightShoulder","Spine2"],["RightArm","RightShoulder"],
+  ["RightForeArm","RightArm"],["RightHand","RightForeArm"],
+  ["LeftUpLeg","Hips"],["LeftLeg","LeftUpLeg"],["LeftFoot","LeftLeg"],
+  ["LeftToeBase","LeftFoot"],
+  ["RightUpLeg","Hips"],["RightLeg","RightUpLeg"],["RightFoot","RightLeg"],
+  ["RightToeBase","RightFoot"]];
+ /* nominal segment lengths (m, model scale 1.12 applied);
+    solver re-measures from the live rig every frame */
+ var SEG={upperArm:.336,foreArm:.291,thigh:.471,shin:.426,foot:.134};
+ var PROXY={upperArm:.38,foreArm:.47,shoulderY:1.54,shoulderX:.31};
+ var REACH_MAX=.92; /* never solve to a locked-straight elbow */
+ /* ---- gun prop rig: grip/fore/mag anchors + scale + muzzle.
+    Anchor space: barrel -Z in model, holder barrel +Z (see
+    holderPt). Scale keeps grip->foregrip separation inside the
+    Mixamo hand separation so the support hand truly reaches. ---- */
+ var WEAPONS={
+  ar:       {grip:.24,fore:[0,-.12,-.35],mag:[0,-.38,-.22],scale:.75,muzzle:1.02},
+  pump:     {grip:.20,fore:[0,-.05,-.39],mag:[0,-.14,-.30],scale:.75,muzzle:.92},
+  sniper:   {grip:.30,fore:[0,-.04,-.29],mag:[0,-.30,-.02],scale:.75,muzzle:1.28},
+  smg:      {grip:.16,fore:[0,-.14,-.36],mag:[0,-.40,-.14],scale:.85,muzzle:.72},
+  pistol:   {grip:.10,fore:[0,-.26,.06], mag:[0,-.36,.12],scale:.85,muzzle:.48},
+  rocket:   {grip:.18,fore:[0,-.20,-.45],mag:[0,-.24,-.30],scale:.70,muzzle:1.12},
+  frostbite:{grip:.24,fore:[0,-.06,-.35],mag:[0,-.38,-.22],scale:.75,muzzle:1.02},
+  peppermint:{grip:.16,fore:[0,-.10,-.36],mag:[0,-.40,-.14],scale:.85,muzzle:.72},
+  icicle:   {grip:.28,fore:[0,-.04,-.31],mag:[0,-.30,-.02],scale:.75,muzzle:1.18},
+  snowball: {grip:.20,fore:[0,-.20,-.41],mag:[0,-.24,-.25],scale:.72,muzzle:.88},
+  blizzard: {grip:.20,fore:[0,-.22,-.43],mag:[0,-.26,-.30],scale:.70,muzzle:1.12}};
+ function wpn(kind){return WEAPONS[kind]||WEAPONS.ar}
  function holderPt(kind,name){
-  var a=anch(kind),m=name==="grip"?[0,-.17,a.grip]:a[name];
+  var a=wpn(kind),m=name==="grip"?[0,-.17,a.grip]:a[name];
   return new THREE.Vector3(-m[0],m[1]+.17,-m[2]+a.grip);
  }
- function basisQuat(dir){
+ /* ---- state table: gun prop pose in body space [pos, eulerYXZ] ---- */
+ var STATES={
+  sling:  {pos:[.18,1.38,-.24],eul:[-.85,.45,.4]},
+  reload: {pos:[-.02,1.38,.10],eul:[.20,.18,.30]},
+  ads:    {pos:[-.03,1.55,.16],eul:[0,.02,0]},
+  aim:    {pos:[-.06,1.50,.17],eul:[0,.05,0]},
+  rideAim:{pos:[-.06,1.46,.19],eul:[0,.05,0]},
+  airborne:{pos:[-.12,1.48,.21],eul:[.18,.16,.05]},
+  idle:   {pos:[-.08,1.36,.21],eul:[.25,.34,.05]},
+  walk:   {pos:[-.08,1.44,.19],eul:[.10,.09,0]},
+  sprint: {pos:[-.08,1.42,.21],eul:[.22,.30,.08]}};
+ function basisQuat(dir,ref){
+  /* local -Y (segment) -> dir; local +Z -> ref projected */
   var y=dir.clone().multiplyScalar(-1).normalize();
-  var z=new THREE.Vector3(0,0,1);
+  var z=(ref?ref.clone():new THREE.Vector3(0,0,1));
   z.sub(y.clone().multiplyScalar(z.dot(y)));
   if(z.lengthSq()<.001){z.set(0,1,0);z.sub(y.clone().multiplyScalar(z.dot(y)))}
+  if(z.lengthSq()<.001)z.set(1,0,0);
   z.normalize();
   var x=new THREE.Vector3().crossVectors(y,z).normalize();
   z.crossVectors(x,y).normalize();
   return new THREE.Quaternion().setFromRotationMatrix(
    new THREE.Matrix4().makeBasis(x,y,z));
  }
- function solveArm(ch,trigger,target,pole){
-  /* trigger=true: character right (armL proxy / RightArm bone).
-     trigger=false: support left (armR proxy / LeftArm bone). */
-  var shObj=trigger?ch.armL:ch.armR, elObj=trigger?ch.elbowL:ch.elbowR;
-  if(!shObj||!elObj)return null;
-  var S,L1=.38,L2=.46;
+ function measureArm(ch,trigger){
+  /* trigger = character right (armL proxy / RightArm bone);
+     support = character left (armR proxy / LeftArm bone) */
+  var shObj=trigger?ch.armL:ch.armR;
   var bA=ch.glbBones&&ch.glbBones[trigger?"RightArm":"LeftArm"];
   var bE=ch.glbBones&&ch.glbBones[trigger?"RightForeArm":"LeftForeArm"];
   var bH=ch.glbBones&&ch.glbBones[trigger?"RightHand":"LeftHand"];
   if(bA&&bE&&bH){
    ch.body.updateWorldMatrix(true,false);
-   S=ch.body.worldToLocal(bA.getWorldPosition(new THREE.Vector3()));
-   var E0=ch.body.worldToLocal(bE.getWorldPosition(new THREE.Vector3()));
-   var H0=ch.body.worldToLocal(bH.getWorldPosition(new THREE.Vector3()));
-   L1=Math.max(.18,S.distanceTo(E0));L2=Math.max(.18,E0.distanceTo(H0));
-  }else S=shObj.position.clone();
+   var S=ch.body.worldToLocal(bA.getWorldPosition(new THREE.Vector3()));
+   var E=ch.body.worldToLocal(bE.getWorldPosition(new THREE.Vector3()));
+   var H=ch.body.worldToLocal(bH.getWorldPosition(new THREE.Vector3()));
+   return{S:S,L1:Math.max(.15,S.distanceTo(E)),
+          L2:Math.max(.15,E.distanceTo(H)),glb:true};
+  }
+  return{S:shObj?shObj.position.clone():
+           new THREE.Vector3(trigger?-PROXY.shoulderX:PROXY.shoulderX,
+                             PROXY.shoulderY,0),
+         L1:PROXY.upperArm,L2:PROXY.foreArm,glb:false};
+ }
+ function orientHand(ch,trigger,wrist){
+  /* wrist {finger,palm} in body space -> GLB hand bone world quat.
+     Rest basis from the captured rest world quaternion; delta maps
+     rest finger axis (+Y) / palm axis (+Z) onto the desired basis. */
+  var name=trigger?"RightHand":"LeftHand";
+  var b=ch.glbBones&&ch.glbBones[name],r=ch.glbRest&&ch.glbRest[name];
+  if(!b||!r||!wrist)return;
+  var bodyQ=ch.body.getWorldQuaternion(new THREE.Quaternion());
+  var F=wrist.finger.clone().normalize().applyQuaternion(bodyQ);
+  var P=wrist.palm.clone().normalize().applyQuaternion(bodyQ);
+  P.sub(F.clone().multiplyScalar(P.dot(F)));
+  if(P.lengthSq()<.001)return;
+  P.normalize();
+  var X=new THREE.Vector3().crossVectors(F,P).normalize();
+  P.crossVectors(X,F).normalize();
+  var desired=new THREE.Matrix4().makeBasis(X,F,P);
+  var restM=new THREE.Matrix4().makeRotationFromQuaternion(r.wq);
+  var delta=new THREE.Quaternion().setFromRotationMatrix(
+   desired.multiply(restM.invert()));
+  var worldQ=delta.multiply(r.wq.clone());
+  b.parent.updateWorldMatrix(true,false);
+  b.quaternion.copy(b.parent.getWorldQuaternion(
+   new THREE.Quaternion()).invert().multiply(worldQ));
+ }
+ function solveArm(ch,trigger,target,pole,wrist){
+  var shObj=trigger?ch.armL:ch.armR,elObj=trigger?ch.elbowL:ch.elbowR;
+  if(!shObj||!elObj)return null;
+  var m=measureArm(ch,trigger),S=m.S,L1=m.L1,L2=m.L2;
+  var want=target.clone();
   var toT=target.clone().sub(S),d=toT.length();
-  var maxD=(L1+L2)*.93; /* v4.4.2 elbow bend */
-  if(d>maxD){toT.multiplyScalar(maxD/d);d=maxD;target=S.clone().add(toT)}
-  if(d<.12){toT.set(0,-.12,.05);d=toT.length();target=S.clone().add(toT)}
+  var maxD=(L1+L2)*REACH_MAX,clamped=false;
+  if(d>maxD){toT.multiplyScalar(maxD/d);d=maxD;
+   target=S.clone().add(toT);clamped=true}
+  if(d<.14){toT.set(trigger?-.06:.06,-.12,.05);d=toT.length();
+   target=S.clone().add(toT);clamped=true}
   var dir=toT.clone().normalize();
   var a=(L1*L1-L2*L2+d*d)/(2*d);
   var h=Math.sqrt(Math.max(0,L1*L1-a*a));
@@ -32644,78 +32721,258 @@ try{
          .add(poleDir.multiplyScalar(h));
   var upper=E.clone().sub(S).normalize();
   var fore=target.clone().sub(E).normalize();
-  var qSh=basisQuat(upper),qEl=basisQuat(fore);
+  var palmRef=wrist?wrist.palm:null;
+  var qSh=basisQuat(upper,palmRef),qEl=basisQuat(fore,palmRef);
   shObj.quaternion.copy(qSh);
   elObj.quaternion.copy(qSh.clone().invert().multiply(qEl));
   if(ch.glbBones&&typeof syncBoneDir==="function"){
    try{
     syncBoneDir(ch,trigger?"RightArm":"LeftArm",upper);
     syncBoneDir(ch,trigger?"RightForeArm":"LeftForeArm",fore);
+    orientHand(ch,trigger,wrist);
    }catch(e){}
   }
-  return{shoulder:S,elbow:E,hand:target,upper:upper,fore:fore,
-         reach:d/(L1+L2)};
+  return{shoulder:S,elbow:E,hand:target,want:want,dist:d,
+         reach:d/(L1+L2),clamped:clamped,
+         error:want.distanceTo(target),L1:L1,L2:L2};
  }
- function applyGunHold(ch,speed,t,aiming,knocked,opts){
-  if(!ch||!ch.gunHolder||!ch.body)return;
-  var kind=ch.gunKind,holder=ch.gunHolder;
-  var hasGun=kind&&kind!=="striketool"&&kind.indexOf("item:")!==0;
-  if(holder.parent!==ch.body)ch.body.add(holder);
-  if(!hasGun){
-   /* strike tool / item / empty: holder rides the trigger hand */
-   ch.__gunPos=null;
-   if(ch.elbowL){
-    ch.elbowL.updateWorldMatrix(true,false);
-    var gp=new THREE.Vector3(0,-.47,.06).applyMatrix4(ch.elbowL.matrixWorld);
-    ch.body.updateWorldMatrix(true,false);
-    holder.position.copy(ch.body.worldToLocal(gp));
-    holder.quaternion.copy(
-     ch.body.getWorldQuaternion(new THREE.Quaternion()).invert()
-      .multiply(ch.elbowL.getWorldQuaternion(new THREE.Quaternion())));
+ function handPosBody(ch,trigger){
+  var b=ch.glbBones&&ch.glbBones[trigger?"RightHand":"LeftHand"];
+  ch.body.updateWorldMatrix(true,false);
+  if(b)return ch.body.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+  var el=trigger?ch.elbowL:ch.elbowR;
+  el.updateWorldMatrix(true,false);
+  return ch.body.worldToLocal(
+   new THREE.Vector3(0,-PROXY.foreArm,.06).applyMatrix4(el.matrixWorld));
+ }
+ function anchorBody(ch,kind,name){
+  var holder=ch.gunHolder;
+  holder.updateWorldMatrix(true,false);
+  ch.body.updateWorldMatrix(true,false);
+  return ch.body.worldToLocal(
+   holder.localToWorld(holderPt(kind,name)));
+ }
+ function fitGun(ch,kind,pos,quat,scale){
+  /* Translate (then, only if still needed, shrink) the prop until
+     BOTH grip and foregrip sit inside measured arm reach. This is
+     the guarantee the old per-state offsets could not make. */
+  var holder=ch.gunHolder;
+  var mT=measureArm(ch,true),mS=measureArm(ch,false);
+  var maxT=(mT.L1+mT.L2)*REACH_MAX,maxS=(mS.L1+mS.L2)*REACH_MAX;
+  var sc=scale,p=pos.clone();
+  for(var i=0;i<10;i++){
+   holder.scale.setScalar(sc);
+   holder.position.copy(p);holder.quaternion.copy(quat);
+   var g=anchorBody(ch,kind,"grip"),f=anchorBody(ch,kind,"fore");
+   var dT=g.distanceTo(mT.S),dS=f.distanceTo(mS.S);
+   if(dT<=maxT&&dS<=maxS)break;
+   var moved=false;
+   if(dT>maxT){p.add(mT.S.clone().sub(g).multiplyScalar(
+     Math.min(.6,(dT-maxT)/Math.max(dT,.001))));moved=true}
+   if(dS>maxS){p.add(mS.S.clone().sub(f).multiplyScalar(
+     Math.min(.6,(dS-maxS)/Math.max(dS,.001))));moved=true}
+   if(!moved||i===6)sc=Math.max(.58,sc*.94);
+  }
+  holder.scale.setScalar(sc);
+  holder.position.copy(p);holder.quaternion.copy(quat);
+  return{pos:p,scale:sc};
+ }
+ function gunWrist(holder,trigger){
+  var barrel=new THREE.Vector3(0,0,1).applyQuaternion(holder.quaternion);
+  var up=new THREE.Vector3(0,1,0).applyQuaternion(holder.quaternion);
+  var side=new THREE.Vector3(1,0,0).applyQuaternion(holder.quaternion);
+  if(trigger) /* fingers curl across the pistol grip, palm to side */
+   return{finger:side.clone().add(up.clone().multiplyScalar(-.55)).normalize(),
+          palm:side.clone().multiplyScalar(-1)
+               .add(barrel.clone().multiplyScalar(.35)).normalize()};
+  /* support palm up under the handguard, fingers curl back across */
+  return{finger:side.clone().multiplyScalar(-1)
+           .add(up.clone().multiplyScalar(-.35)).normalize(),
+         palm:up.clone()};
+ }
+ function solveGunHands(ch,kind,opts,t){
+  var holder=ch.gunHolder;
+  var barrel=new THREE.Vector3(0,0,1).applyQuaternion(holder.quaternion);
+  var up=new THREE.Vector3(0,1,0).applyQuaternion(holder.quaternion);
+  var trigT=anchorBody(ch,kind,"grip")
+    .add(barrel.clone().multiplyScalar(-.02))
+    .add(up.clone().multiplyScalar(.01));
+  var supT;
+  if(opts.reloading){
+   /* support hand: mag out -> belt pouch -> fresh mag in -> seat tap */
+   var magT=anchorBody(ch,kind,"mag");
+   var pouch=new THREE.Vector3(.20,1.04,.18);
+   var ph=(t*1.25)%1;
+   if(ph<.32){var u=ph/.32;
+    supT=magT.clone();supT.y-=Math.sin(u*Math.PI)*.14;
+    supT.lerp(pouch,u*u*.85);
+   }else if(ph<.58){supT=pouch.clone();
+    supT.y+=Math.sin((ph-.32)/.26*Math.PI)*.04;
+   }else{var u2=(ph-.58)/.42;
+    supT=pouch.clone().lerp(magT,u2*u2*(3-2*u2));
+    if(u2>.82)supT.y+=Math.sin((u2-.82)/.18*Math.PI)*.03;
    }
-   return;
+  }else{
+   supT=anchorBody(ch,kind,"fore")
+     .add(up.clone().multiplyScalar(-.015));
   }
-  /* v4.4.2: per-kind scale so grip->foregrip separation matches
-     Mixamo clip hand separation (~0.44m); support hand reaches */
-  var GSCALE={ar:.75,frostbite:.75,pump:.75,sniper:.75,icicle:.75,
-   smg:.85,peppermint:.85,rocket:.70,blizzard:.70,snowball:.72,pistol:.85};
-  holder.scale.setScalar((GSCALE[kind]||.75)*(ch.glbBones?1:1.04));
+  var rT=solveArm(ch,true,trigT,new THREE.Vector3(-.8,-1,-.4),
+                  gunWrist(holder,true));
+  var rS=solveArm(ch,false,supT,new THREE.Vector3(.8,-1,-.3),
+                  opts.reloading?
+                   {finger:new THREE.Vector3(0,-1,.25).normalize(),
+                    palm:new THREE.Vector3(-1,.2,0).normalize()}:
+                   gunWrist(holder,false));
+  ch.__rig={kind:kind,state:opts.reloading?"reload":"gun",
+            trigger:rT,support:rS};
+  ch.__grip331=ch.__rig;
+  return ch.__rig;
+ }
+ function channelTargets(kind,t){
+  var s=Math.sin,V=function(x,y,z){return new THREE.Vector3(x,y,z)};
+  if(kind==="drink"){ /* item hand to mouth, gulp bob */
+   var lift=.78+.22*s(t*2.2);
+   return{trig:V(.02,1.34+.30*lift,.20),sup:V(.24,1.16,.20),
+    trigW:{finger:V(.15,1,.2).normalize(),palm:V(-.4,.1,-1).normalize()},
+    supW:{finger:V(-.3,-1,.2).normalize(),palm:V(-1,0,.2).normalize()},
+    holder:"trig"};
+  }
+  if(kind==="heal"){ /* item in support hand, trigger hand wraps */
+   var w=t*6;
+   return{trig:V(-.06+.10*s(w),1.24+.07*Math.cos(w),.30),
+          sup:V(.10,1.26,.28),
+    trigW:{finger:V(.8,-.3,.3).normalize(),palm:V(.4,-.6,-.6).normalize()},
+    supW:{finger:V(-.8,-.2,.3).normalize(),palm:V(-.4,.7,-.4).normalize()},
+    holder:"sup"};
+  }
+  if(kind==="revive"){ /* kneel, both palms press down-forward */
+   var p=.5+.5*s(t*5.2);
+   return{trig:V(-.20,1.04-.05*p,.29),sup:V(.20,1.04-.05*p,.29),
+    trigW:{finger:V(0,-.25,1).normalize(),palm:V(0,-1,0)},
+    supW:{finger:V(0,-.25,1).normalize(),palm:V(0,-1,0)},
+    holder:"hide"};
+  }
+  /* pickup: support reaches down, trigger hand braces back */
+  var cyc=(t%0.9)/0.9,bend=s(cyc*Math.PI);
+  return{trig:V(-.26,1.06,.14),sup:V(.18,1.02-.12*bend,.34),
+   trigW:{finger:V(.2,-1,.2).normalize(),palm:V(-1,0,.2).normalize()},
+   supW:{finger:V(0,-.6,1).normalize(),palm:V(0,-1,.2).normalize()},
+   holder:"hide"};
+ }
+ function channelKindOf(ch,opts){
+  if(opts.revive)return "revive";
+  if(opts.pickup)return "pickup";
+  if(opts.healing){
+   var k=ch.gunKind||"";
+   return(k.indexOf("shard")>=0||k.indexOf("aegis")>=0)?"drink":"heal";
+  }
+  return null;
+ }
+ function sling(ch){
+  var holder=ch.gunHolder,st=STATES.sling;
+  holder.visible=true;
+  holder.position.fromArray(st.pos);
+  holder.quaternion.setFromEuler(
+   new THREE.Euler(st.eul[0],st.eul[1],st.eul[2],"YXZ"));
+  ch.__gunPos=null;
+ }
+ function rideHolderAtHand(ch,trigger){
+  var holder=ch.gunHolder;
+  holder.visible=true;
+  holder.position.copy(handPosBody(ch,trigger));
+  var el=trigger?ch.elbowL:ch.elbowR;
+  holder.quaternion.copy(
+   ch.body.getWorldQuaternion(new THREE.Quaternion()).invert()
+    .multiply(el.getWorldQuaternion(new THREE.Quaternion())));
+  ch.__gunPos=null;
+ }
+ function solveFinal(ch,speed,t,aiming,knocked,opts){
+  if(!ch||!ch.body||!ch.gunHolder)return null;
+  opts=opts||{};
+  var kind=ch.gunKind,holder=ch.gunHolder;
+  if(holder.parent!==ch.body)ch.body.add(holder);
+  var hasGun=!!kind&&kind!=="striketool"&&kind.indexOf("item:")!==0;
+  if(opts.dead){holder.visible=false;return null}
+  if(opts.emote){holder.visible=false;return null}
+  if(knocked){if(hasGun)sling(ch);else holder.visible=false;return null}
+  var ck=channelKindOf(ch,opts);
+  if(ck){
+   var ct=channelTargets(ck,t);
+   var rT=solveArm(ch,true,ct.trig,new THREE.Vector3(-.8,-1,-.2),ct.trigW);
+   var rS=solveArm(ch,false,ct.sup,new THREE.Vector3(.8,-1,-.2),ct.supW);
+   if(ct.holder==="hide"){if(hasGun)sling(ch);else holder.visible=false}
+   else rideHolderAtHand(ch,ct.holder==="trig");
+   ch.__rig={kind:kind,state:ck,trigger:rT,support:rS};
+   ch.__grip331=ch.__rig;
+   return ch.__rig;
+  }
+  if(opts.skywing){if(hasGun)sling(ch);else rideHolderAtHand(ch,true);
+   return null}
+  if(opts.riding&&!aiming){
+   if(hasGun)sling(ch);
+   var bob=Math.sin(t*(opts.riding>12?9:6))*.015;
+   var rw={finger:new THREE.Vector3(0,-.35,1).normalize(),
+           palm:new THREE.Vector3(0,-1,.15).normalize()};
+   var rT2=solveArm(ch,true,new THREE.Vector3(-.17,1.20+bob,.36),
+                    new THREE.Vector3(-.8,-1,-.2),rw);
+   var rS2=solveArm(ch,false,new THREE.Vector3(.17,1.20+bob,.36),
+                    new THREE.Vector3(.8,-1,-.2),rw);
+   ch.__rig={kind:kind,state:"reins",trigger:rT2,support:rS2};
+   ch.__grip331=ch.__rig;
+   return ch.__rig;
+  }
+  if(!hasGun){ /* strike tool / item / empty rides the trigger hand */
+   rideHolderAtHand(ch,true);
+   return null;
+  }
+  holder.visible=true;
   var gm=holder.children[0];
-  if(gm){ /* barrel +Z (forward), sights +Y, stock -Z (shoulder) */
-   gm.rotation.set(0,Math.PI,0);
-   gm.position.set(0,.17,anch(kind).grip);
-  }
-  var sling=knocked||opts.dead||opts.emote||opts.skywing||
-            opts.healing||opts.revive||opts.pickup||
-            (opts.riding&&!aiming);
+  if(gm){gm.rotation.set(0,Math.PI,0);
+   gm.position.set(0,.17,wpn(kind).grip)}
+  var scale=wpn(kind).scale*(ch.glbBones?1:1.04);
   var isPlayer=typeof G!=="undefined"&&G.match&&G.match.player&&
                G.match.player.char===ch;
   var ads=isPlayer&&typeof input!=="undefined"&&input.ads;
   var pitch=isPlayer&&typeof input!=="undefined"?
     Math.max(-.9,Math.min(.9,-(input.pitch||0))):0;
-  var pos,eul;
-  if(sling){ /* across the back, hands free for the action */
-   pos=new THREE.Vector3(.18,1.38,-.24);eul=[-.85,.45,.4];
-  }else if(opts.reloading){
-   pos=new THREE.Vector3(-.02,1.38,.12);eul=[.20,.18,.30];
-  }else if(aiming&&ads){
-   pos=new THREE.Vector3(-.03,1.55,.19);eul=[pitch,.02,0];
-  }else if(aiming){
-   pos=new THREE.Vector3(-.06,1.50,.20);eul=[pitch,.05,0];
-  }else if(opts.airborne){
-   pos=new THREE.Vector3(-.12,1.48,.24);eul=[.18,.16,.05];
-  }else if(speed<.6){ /* lobby / idle low-ready across the body */
-   pos=new THREE.Vector3(-.08,1.36,.24);
-   eul=[.25,.34,.05];
-  }else if(speed<5.6){ /* tactical walk, shouldered */
-   pos=new THREE.Vector3(-.08,1.44+Math.sin(t*7)*.012,.22);
-   eul=[.10,.09,0];
-  }else{ /* sprint carry diagonal, both hands stay on */
-   pos=new THREE.Vector3(-.08,1.42+Math.abs(Math.sin(t*9))*.02,.24);
-   eul=[.22,.30,.08];
-  }
-  if(!sling){
-   pos.z-=.04;pos.x+=.03; /* shouldered, not floating forward */
+  var pos,quat;
+  if(ch.__rigMixamo&&!opts.reloading&&!opts.riding){
+   /* Mixamo locomotion: prop between the clip hands, then fitted
+      into reach (the old path used scale ~1.0 and hands fell short) */
+   var trig=handPosBody(ch,true),sup=handPosBody(ch,false);
+   var line=sup.clone().sub(trig);
+   var fwd=new THREE.Vector3(0,0,1);
+   if(isPlayer&&typeof input!=="undefined")
+    fwd.applyEuler(new THREE.Euler(pitch,0,0));
+   var barrel=aiming?
+     fwd.clone().multiplyScalar(1.25).add(line.clone().multiplyScalar(.55)):
+     line.clone().multiplyScalar(1.5).add(fwd.clone().multiplyScalar(.75));
+   if(barrel.lengthSq()<.001)barrel.copy(fwd);
+   barrel.normalize();
+   var x=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),barrel);
+   if(x.lengthSq()<.001)x.set(1,0,0);x.normalize();
+   var y=new THREE.Vector3().crossVectors(barrel,x).normalize();
+   quat=new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(x,y,barrel));
+   pos=trig.clone().sub(holderPt(kind,"grip")
+        .multiplyScalar(scale).applyQuaternion(quat))
+     .add(sup.clone().sub(holderPt(kind,"fore")
+        .multiplyScalar(scale).applyQuaternion(quat)))
+     .multiplyScalar(.5);
+   ch.__gunPos=null;
+  }else{
+   var st=opts.reloading?STATES.reload:
+          opts.riding?STATES.rideAim:
+          aiming&&ads?STATES.ads:
+          aiming?STATES.aim:
+          opts.airborne?STATES.airborne:
+          speed<.6?STATES.idle:
+          speed<5.6?STATES.walk:STATES.sprint;
+   pos=new THREE.Vector3().fromArray(st.pos);
+   var eul=st.eul.slice();
+   if(aiming)eul[0]=pitch;
+   if(speed>=.6&&speed<5.6&&!aiming)pos.y+=Math.sin(t*7)*.012;
+   if(speed>=5.6&&!aiming)pos.y+=Math.abs(Math.sin(t*9))*.02;
    if(kind==="pistol"){pos.x+=.09;pos.z+=.05;if(aiming)pos.y+=.02}
    if(kind==="rocket"||kind==="blizzard"||kind==="snowball"){
     pos.x-=.02;pos.y+=.06;pos.z-=.06}
@@ -32723,96 +32980,41 @@ try{
    if(opts.crouch>0&&aiming)pos.y-=.04;
    if(opts.recoil>0){pos.z-=opts.recoil*.35;pos.y+=opts.recoil*.18;
     eul[0]-=opts.recoil*.8}
-   if(ch.glbBones){/* GLB rig arms are shorter: gun closer + smaller
-      so both hands truly reach grip and foregrip */
-    pos.x+=.08;pos.y+=.04;pos.z-=.10}
-  }
-  var targetQ=new THREE.Quaternion().setFromEuler(
-   new THREE.Euler(eul[0],eul[1],eul[2],"YXZ"));
-  var dt=opts.dt||.016;
-  if(!ch.__gunPos||ch.__gunKind331!==kind){
-   ch.__gunPos=pos.clone();ch.__gunQ=targetQ.clone();
-   ch.__gunKind331=kind;
-  }else{
-   var k=1-Math.exp(-dt*16);
-   ch.__gunPos.lerp(pos,k);ch.__gunQ.slerp(targetQ,k);
-  }
-  holder.position.copy(ch.__gunPos);
-  holder.quaternion.copy(ch.__gunQ);
-  if(sling)return;
-  /* world -> body-local anchor targets */
-  ch.body.updateWorldMatrix(true,false);
-  holder.updateWorldMatrix(true,false);
-  function toBody(localPt){
-   return ch.body.worldToLocal(holder.localToWorld(localPt.clone()));
-  }
-  var barrel=new THREE.Vector3(0,0,1).applyQuaternion(holder.quaternion);
-  var up=new THREE.Vector3(0,1,0).applyQuaternion(holder.quaternion);
-  var trigT=toBody(holderPt(kind,"grip"))
-    .add(barrel.clone().multiplyScalar(-.03))
-    .add(up.clone().multiplyScalar(.015));
-  var supT;
-  if(opts.reloading){
-   /* support hand: mag out -> belt pouch -> fresh mag in */
-   var magT=toBody(holderPt(kind,"mag"));
-   var pouch=ch.glbBones?new THREE.Vector3(.18,1.02,.16):new THREE.Vector3(.30,1.02,.08);
-   var ph=(t*1.25)%1;
-   if(ph<.32){var u=ph/.32;
-    supT=magT.clone();supT.y-=Math.sin(u*Math.PI)*.16;
-    supT.lerp(pouch,u*u*.85);
-   }else if(ph<.58){supT=pouch.clone();
-    supT.y+=Math.sin((ph-.32)/.26*Math.PI)*.05;
-   }else{var u2=(ph-.58)/.42;
-    supT=pouch.clone().lerp(magT,u2*u2*(3-2*u2));
-    if(u2>.82)supT.y+=Math.sin((u2-.82)/.18*Math.PI)*.035; /* seat tap */
+   quat=new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(eul[0],eul[1],eul[2],"YXZ"));
+   var dt=opts.dt||.016;
+   if(!ch.__gunPos||ch.__gunKind331!==kind){
+    ch.__gunPos=pos.clone();ch.__gunQ=quat.clone();ch.__gunKind331=kind;
+   }else{
+    var k=1-Math.exp(-dt*16);
+    ch.__gunPos.lerp(pos,k);ch.__gunQ.slerp(quat,k);
    }
-  }else{
-   supT=toBody(holderPt(kind,"fore"))
-     .add(up.clone().multiplyScalar(-.02));
+   pos=ch.__gunPos.clone();quat=ch.__gunQ.clone();
   }
-  var rT=solveArm(ch,true,trigT,new THREE.Vector3(-.8,-1,-.4));
-  var rS=solveArm(ch,false,supT,new THREE.Vector3(.8,-1,-.3));
-  ch.__grip331={kind:kind,trigger:rT,support:rS,
-                reloading:!!opts.reloading,aiming:!!aiming,ads:!!ads};
+  var fitted=fitGun(ch,kind,pos,quat,scale);
+  if(ch.__gunPos)ch.__gunPos.copy(fitted.pos);
+  return solveGunHands(ch,kind,opts,t);
  }
- var origAnimate=animateChar;
- var wrapped=function(ch,speed,t,aiming,knocked,opts){
-  opts=opts||{};
-  var r=origAnimate(ch,speed,t,aiming,knocked,opts);
-  try{applyGunHold(ch,speed,t,aiming,knocked,opts)}catch(e){
-   if(window.console)console.warn("[gunhold]",e&&e.message)}
-  return r;
- };
- wrapped.__gun331=true;
- animateChar=wrapped;
- try{
-  var news=document.querySelector("#newsPanel .card");
-  if(news&&!document.getElementById("patchV331")){
-   var h2=news.querySelector("h2");
-   if(h2)h2.textContent="PATCH NOTES — v3.3.1 ⭕";
-   var div=document.createElement("div");div.id="patchV331";
-   div.innerHTML="<p><b>v3.3.1 — two-hand gun hold fixed.</b></p><ul>"+
-    "<li>🤲 <b>Both hands on the gun</b> — trigger hand on the grip, support hand on the foregrip, every skin, bot and weapon</li>"+
-    "<li>🎯 <b>Lobby, walk, sprint, aim, ADS and crouch</b> — gun stays shouldered and aligned, no more floating beside you</li>"+
-    "<li>⟳ <b>Reload hands</b> — support hand pulls the mag, grabs a fresh one, seats it</li></ul>";
-   if(h2&&h2.nextSibling)news.insertBefore(div,h2.nextSibling);
-   else news.appendChild(div);
-  }
- }catch(e){}
- /* muzzle tip follows the new body-space barrel (+Z) */
+ /* muzzle tip follows the rigged prop barrel (+Z) */
  if(typeof gunWorldPos==="function"){
-  var MUZ={ar:1.02,pump:.92,sniper:1.28,smg:.72,pistol:.48,rocket:1.12,
-   frostbite:1.02,peppermint:.72,icicle:1.18,snowball:.88,blizzard:1.12};
   gunWorldPos=function(e){
    var k=e.char&&e.char.gunKind;
    return e.char.gunHolder.localToWorld(
-    new THREE.Vector3(0,.18,(MUZ[k]||1.0)+(anch(k).grip||0)));
+    new THREE.Vector3(0,.18,wpn(k).muzzle+wpn(k).grip));
   };
  }
- window.__cr331={version:"3.3.1",anchors:ANCH,apply:applyGunHold,
-                solveArm:solveArm,holderPt:holderPt};
-}catch(e){if(window.console)console.warn("[v3.3.1] gun hold skipped",e&&e.message)}
+ window.RigSpec={version:"4.5.0",bones:BONES,segments:SEG,proxy:PROXY,
+  reachMax:REACH_MAX,weapons:WEAPONS,states:STATES,
+  holderPt:holderPt,measureArm:measureArm,solveArm:solveArm,
+  solveFinal:solveFinal,channelTargets:channelTargets,
+  channelKindOf:channelKindOf,fitGun:fitGun,handPosBody:handPosBody};
+ window.__crRig=window.RigSpec;
+ /* back-compat for older probes */
+ window.__cr331={version:"4.5.0",anchors:WEAPONS,apply:solveFinal,
+                 solveArm:solveArm,holderPt:holderPt};
+}catch(e){if(window.console)console.warn("[v4.5.0] RigSpec skipped",e&&e.message)}
 })();
+
 </script>
 <script>
 "use strict";
@@ -33678,9 +33880,9 @@ window.__cr35={version:"3.5.0",fixViolet:fixViolet,buildDecor:buildDecor,
    Clip data = hips pos + hips/chest/head basis quats + 10 limb
    segment directions per frame at 15fps, int8-quantized, extracted
    from the FBXs in Blender (character space: +Z forward, -X right).
-   The gun is placed between the Mixamo hands, then both arms are
-   IK-solved onto the grip/foregrip anchors (v3.3.1 solver), so the
-   two-hand hold stays exact while the body does the real animation. */
+   RigSpec.solveFinal then places the gun prop between the Mixamo
+   hands, fits it inside measured arm reach, and IK-solves both
+   arms onto the grip/foregrip anchors (v4.5.0, one solver path). */
 (function(){
 try{
 if(window.__cr36||typeof animateChar!=="function")return;
@@ -33755,7 +33957,7 @@ function sector(moveF,moveS){
  var idx=Math.round(Math.atan2(moveS,moveF)/(Math.PI/4));
  return names[((idx%8)+8)%8];
 }
-/* ---- capture the procedural pose (after orig animate + gun IK)
+/* ---- capture the procedural pose (after orig animate; RigSpec solves arms last)
    as clip-space data, for entry/exit/mask blending ---- */
 var _v=new THREE.Vector3(),_v2=new THREE.Vector3(),_q=new THREE.Quaternion(),_q2=new THREE.Quaternion();
 var DOWN=new THREE.Vector3(0,-1,0),FWD=new THREE.Vector3(0,0,1);
@@ -33875,80 +34077,8 @@ function applyProxies(ch,d,hipsQ,chestQ,headQ,chestFwd,hipsUp,glb){
  if(ch.ankleR&&qShinR)ch.ankleR.quaternion.copy(
    qShinR.clone().invert().multiply(footBasisQ(dirAt(9),hipsUp)));
 }
-/* ---- gun between the Mixamo hands + IK onto anchors ---- */
-function handPosBody(ch,trigger){
- var b=ch.glbBones&&ch.glbBones[trigger?"RightHand":"LeftHand"];
- ch.body.updateWorldMatrix(true,false);
- if(b)return ch.body.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
- var el=trigger?ch.elbowL:ch.elbowR;
- el.updateWorldMatrix(true,false);
- return ch.body.worldToLocal(
-   new THREE.Vector3(0,-.47,.06).applyMatrix4(el.matrixWorld));
-}
-function gunToHands(ch,aiming,opts){
- var kind=ch.gunKind,holder=ch.gunHolder;
- if(!holder||!kind||kind==="striketool"||kind.indexOf("item:")===0)return;
- if(!window.__cr331)return;
- if(holder.parent!==ch.body)ch.body.add(holder);
- holder.visible=true;
- holder.scale.setScalar(kind==="rocket"||kind==="blizzard"?.82:
-   kind==="snowball"?.8:kind==="pistol"?.9:1.0);
- if(ch.glbBones)holder.scale.multiplyScalar(.96);
- var gm=holder.children[0];
- var gripA=window.__cr331.holderPt(kind,"grip");
- var foreA=window.__cr331.holderPt(kind,"fore");
- if(gm){gm.rotation.set(0,Math.PI,0);
-  gm.position.set(0,.17,(gripA?0:0)+ (window.__cr331.anchors[kind]||window.__cr331.anchors.ar).grip)}
- var trig=handPosBody(ch,true),sup=handPosBody(ch,false);
- var line=sup.clone().sub(trig);
- var fwd=new THREE.Vector3(0,0,1);
- var isPlayer=typeof G!=="undefined"&&G.match&&G.match.player&&
-   G.match.player.char===ch;
- if(isPlayer&&typeof input!=="undefined"){
-  var pitch=Math.max(-.9,Math.min(.9,-(input.pitch||0)));
-  fwd.applyEuler(new THREE.Euler(pitch,0,0));
- }
- var barrel=aiming?
-   fwd.clone().multiplyScalar(1.25).add(line.clone().multiplyScalar(.55)):
-   line.clone().multiplyScalar(1.5).add(fwd.clone().multiplyScalar(.75));
- if(barrel.lengthSq()<.001)barrel.copy(fwd);
- barrel.normalize();
- var up=new THREE.Vector3(0,1,0);
- var x=new THREE.Vector3().crossVectors(up,barrel);
- if(x.lengthSq()<.001)x.set(1,0,0);x.normalize();
- var y=new THREE.Vector3().crossVectors(barrel,x).normalize();
- var Q=new THREE.Quaternion().setFromRotationMatrix(
-   new THREE.Matrix4().makeBasis(x,y,barrel));
- var sc=holder.scale.x;
- var pos=trig.clone().sub(gripA.clone().multiplyScalar(sc).applyQuaternion(Q))
-   .add(sup.clone().sub(foreA.clone().multiplyScalar(sc).applyQuaternion(Q)))
-   .multiplyScalar(.5);
- holder.position.copy(pos);
- holder.quaternion.copy(Q);
- ch.__gunPos=null; /* resync v3.3.1 smoothing when it takes over */
- holder.updateWorldMatrix(true,false);
- ch.body.updateWorldMatrix(true,false);
- function toBody(pt){
-  return ch.body.worldToLocal(holder.localToWorld(pt.clone()));
- }
- var rT=window.__cr331.solveArm(ch,true,toBody(gripA),
-   new THREE.Vector3(-.8,-1,-.4));
- var rS=window.__cr331.solveArm(ch,false,toBody(foreA),
-   new THREE.Vector3(.8,-1,-.3));
- ch.__grip331={kind:kind,trigger:rT,support:rS,mixamo:true,aiming:!!aiming};
-}
-function slingGun(ch,d){
- var holder=ch.gunHolder;if(!holder)return;
- if(holder.parent!==ch.body)ch.body.add(holder);
- holder.visible=true;
- var chestQ=qFromArr(d,7),hipsQ=qFromArr(d,3);
- var chestLocal=ch.glbBones?chestQ:hipsQ.clone().invert().multiply(chestQ);
- holder.position.set(0,1,0)
-   .add(new THREE.Vector3(.26,.42,-.36).applyQuaternion(chestLocal));
- holder.quaternion.copy(chestLocal).multiply(
-   new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.05,.55,.5,"YXZ")));
- ch.__gunPos=null;
-}
+/* v4.5.0: gun prop + arm IK deferred to RigSpec.solveFinal
+   (one solver path); Mixamo owns body/legs/head only. */
 /* ---- dance emotes (free) + wheel for 15 ---- */
 var DANCES=[
  {id:"runningman",name:"Running Man",icon:"🏃"},
@@ -34077,6 +34207,7 @@ animateChar=function(ch,speed,t,aiming,knocked,opts){
  var r=origAnimate(ch,speed,t,aiming,knocked,opts);
  try{
   if(!ch||!ch.body||!ch.group)return r;
+  ch.__rigMixamo=false;
   var dt=opts.dt||.016;
   var st=ch.__mx36;
   if(!st)st=ch.__mx36={cur:null,phase:Math.random()*2,prev:null,prevPhase:0,
@@ -34170,9 +34301,8 @@ animateChar=function(ch,speed,t,aiming,knocked,opts){
   }
   applyData(ch,data);
   st.lastData=data;
-  if(sel.gun==="hands")gunToHands(ch,aiming,opts);
-  else if(sel.gun==="sling")slingGun(ch,data);
-  else if(sel.gun==="hide"&&ch.gunHolder)ch.gunHolder.visible=false;
+  ch.__rigMixamo=(sel.gun==="hands");
+  if(sel.gun==="hide"&&ch.gunHolder)ch.gunHolder.visible=false;
  }catch(e){if(window.console)console.warn("[v3.6.0 anim]",e&&e.message)}
  return r;
 };
@@ -34271,7 +34401,7 @@ try{
 }catch(e){}
 window.__cr36={version:"3.6.0",clips:Object.keys(CLIPS),CLIPS:CLIPS,
  sample:sample,blendData:blendData,sector:sector,select:select,
- applyData:applyData,captureProc:captureProc,gunToHands:gunToHands,
+ applyData:applyData,captureProc:captureProc,
  dances:DANCES.map(function(d){return d.id})};
 }catch(e){if(window.console)console.warn("[v3.6.0] skipped",e&&e.message)}
 })();
@@ -34361,15 +34491,13 @@ if(typeof drawMapOverlay==="function"){
   }catch(e){}
  };
 }
-/* ---- channel animations: drink / heal / revive / pickup ---- */
+/* ---- channel shaping + RigSpec final solve (v4.5.0) ----
+   Body/head shaping only here; arms, wrist/palm and the gun/item
+   prop are solved once by RigSpec.solveFinal for EVERY state, so
+   reload/channel poses reach the GLB bones (the old Euler proxy
+   writes + syncGLBBones gun jump are gone). */
 function channelKind(ch,opts){
- if(opts.revive)return "revive";
- if(opts.pickup)return "pickup";
- if(opts.healing){
-  var k=ch.gunKind||"";
-  if(k.indexOf("shard")>=0||k.indexOf("aegis")>=0)return "drink";
-  return "heal";
- }
+ if(window.RigSpec)return RigSpec.channelKindOf(ch,opts);
  return null;
 }
 if(typeof animateChar==="function"){
@@ -34378,48 +34506,31 @@ if(typeof animateChar==="function"){
   origAnim(ch,speed,t,aiming,knocked,opts);
   opts=opts||{};
   var kind=channelKind(ch,opts);
-  if(!kind||knocked)return;
   try{
-   var s=Math.sin;
-   if(kind==="drink"){ /* raise vial to mouth, head back, gulp bob */
-    var lift=.75+.25*s(t*2.2);
-    ch.armR.rotation.set(-2.05*lift,0,-.28);
-    ch.elbowR.rotation.set(-1.55,0,-.2);
-    ch.armL.rotation.set(-.9,0,.42);ch.elbowL.rotation.set(-1.15,0,.15);
-    ch.head.rotation.x=-.42+.07*s(t*4.4); /* gulps */
-    ch.torso.rotation.y=-.1;ch.body.rotation.x=-.05;
-    if(ch.gunHolder){ch.gunHolder.visible=true;ch.gunHolder.rotation.x=-.9*lift}
-   }else if(kind==="heal"){ /* wrap/bandage: hands circle at chest */
-    var w=t*6;
-    ch.armR.rotation.set(-1.15+.22*s(w),0,-.35);
-    ch.elbowR.rotation.set(-1.35+.3*Math.cos(w),0,0);
-    ch.armL.rotation.set(-1.15-.22*s(w),0,.35);
-    ch.elbowL.rotation.set(-1.35-.3*Math.cos(w),0,0);
-    ch.head.rotation.x=.34;ch.body.rotation.x=.12+.03*s(w*.5);
-    if(ch.gunHolder)ch.gunHolder.visible=true;
-   }else if(kind==="revive"){ /* kneel, both palms press, CPR-style pulse */
-    var p=.5+.5*s(t*5.2);
-    ch.body.position.y=-.38;ch.body.rotation.x=.58;
-    ch.legL.rotation.x=1.05;ch.kneeL.rotation.x=1.65;
-    ch.legR.rotation.x=.55;ch.kneeR.rotation.x=1.25;
-    ch.armL.rotation.set(-1.35-.18*p,0,.22);
-    ch.armR.rotation.set(-1.35-.18*p,0,-.22);
-    ch.elbowL.rotation.set(-.18,0,0);ch.elbowR.rotation.set(-.18,0,0);
-    ch.head.rotation.x=.42;
-    if(ch.gunHolder)ch.gunHolder.visible=false;
-   }else if(kind==="pickup"){ /* bend, reach, grab, lift */
-    var cyc=(t%0.9)/0.9,bend=Math.sin(cyc*Math.PI);
-    ch.body.rotation.x=.72*bend;ch.body.position.y=-.22*bend;
-    ch.armR.rotation.set(-1.5*bend-.2,0,-.15);
-    ch.elbowR.rotation.set(-.25-.7*(1-bend)*bend*4*.25,0,0);
-    ch.armL.rotation.set(-.6*bend,0,.3);ch.elbowL.rotation.set(-.4,0,0);
-    ch.head.rotation.x=.5*bend;
-    ch.legL.rotation.x=.45*bend;ch.kneeL.rotation.x=.7*bend;
-    ch.legR.rotation.x=.3*bend;ch.kneeR.rotation.x=.55*bend;
-    if(ch.gunHolder)ch.gunHolder.visible=false;
+   if(kind&&!knocked&&!opts.dead){
+    var s=Math.sin,baseY=ch.body.position.y;
+    if(kind==="drink"){
+     ch.head.rotation.x=-.42+.07*s(t*4.4);
+     if(ch.pose)ch.pose.headX=ch.head.rotation.x;
+     ch.torso.rotation.y=-.1;
+    }else if(kind==="heal"){
+     ch.head.rotation.x=.34;if(ch.pose)ch.pose.headX=.34;
+     ch.body.rotation.x+=.10+.03*s(t*3);
+    }else if(kind==="revive"){
+     ch.body.position.y=baseY-.30;ch.body.rotation.x+=.42;
+     ch.head.rotation.x=.42;if(ch.pose)ch.pose.headX=.42;
+    }else if(kind==="pickup"){
+     var bend=Math.sin(((t%0.9)/0.9)*Math.PI);
+     ch.body.rotation.x+=.55*bend;
+     ch.body.position.y=baseY-.16*bend;
+     ch.head.rotation.x=.5*bend;if(ch.pose)ch.pose.headX=.5*bend;
+    }
+    if(ch.glbBones&&typeof syncGLBBones==="function"){
+     try{syncGLBBones(ch)}catch(e){}
+    }
    }
-   if(ch.glbBones&&typeof syncGLBBones==="function")syncGLBBones(ch);
-  }catch(e){}
+   if(window.RigSpec)RigSpec.solveFinal(ch,speed,t,aiming,knocked,opts);
+  }catch(e){if(window.console)console.warn("[rig]",e&&e.message)}
  };
 }
 /* ---- patch notes ---- */
@@ -34914,5 +35025,32 @@ color:var(--cr-muted);background:rgba(11,18,32,.55);padding:3px 8px;border-radiu
  }
  window.__cr442={version:'4.4.2'};
 }catch(e){console.warn('v441',e)}})();
+</script>
+<script>
+/* v4.5.0 Phase 2 rig: RigSpec one-solver gun IK (see gun script).
+   Phase 1 lobby framing from v4.4.3 preserved untouched. */
+(function(){'use strict';try{
+ window.CR_VERSION='4.5.0';
+ document.title='CIRCLE ROYALE v4.5.0 — Last One Standing';
+ var badge=document.getElementById('cr44ver');
+ if(badge)badge.textContent='CIRCLE ROYALE v4.5.0';
+ document.querySelectorAll('.foot,#hubFoot').forEach(function(el){
+  el.textContent=el.textContent.replace(/v\d+\.\d+\.\d+/g,'v4.5.0');});
+ var news=document.querySelector('#newsPanel .card');
+ if(news&&!document.getElementById('patchV450')){
+  var h2=news.querySelector('h2');if(h2)h2.textContent='PATCH NOTES — v4.5.0 ⭕';
+  var div=document.createElement('div');div.id='patchV450';
+  div.innerHTML='<p><b>v4.5.0 — RigSpec: one rig, hands on the gun</b></p><ul>'+
+   '<li>🤲 Gun is a rigged prop now — grip + foregrip fitted inside real arm reach on every weapon, skin and bot.</li>'+
+   '<li>🎯 Idle, aim, crouch, walk, sprint, reload, heal, revive and pickup all solve through one pose system, wrists included.</li>'+
+   '<li>🐴 Horse seat socket — rider moves with the horse bob, pitch and roll; hands on the reins.</li>'+
+   '<li>🪨 Lobby framing from v4.4.3 kept.</li></ul>';
+  if(h2&&h2.nextSibling)news.insertBefore(div,h2.nextSibling);
+  else news.appendChild(div);
+ }
+ window.__cr45={version:'4.5.0',rig:!!window.RigSpec,
+  bones:window.RigSpec?RigSpec.bones.length:0};
+ window.__cr443={version:'4.5.0',lobbyFraming:true};
+}catch(e){console.warn('v450',e)}})();
 </script>
 </body></html>
