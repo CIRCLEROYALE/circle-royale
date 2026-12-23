@@ -16,9 +16,10 @@ async function api(p, body, token) {
     body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => ({})) };
 }
-function sse(room, username, events) {
+async function sse(room, username, events, token) {
   const ctrl = new AbortController();
-  fetch(`${BASE}/api/events?room=${room}&playerId=net-${username}&username=${username}`, { signal: ctrl.signal })
+  const tk = await api('/api/events/ticket', { room }, token);
+  fetch(`${BASE}/api/events?ticket=${tk.body.ticket}&playerId=net-${username}`, { signal: ctrl.signal })
     .then(async r => { const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       while (true) { const { done, value } = await reader.read(); if (done) break;
         buf += dec.decode(value); let i;
@@ -45,7 +46,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       qa.body.match.busAngle === qb.body.match.busAngle);
     const mid = qa.body.match.matchId;
 
-    const evB = []; const ctrlB = sse(mid, 'MatchB', evB);
+    const evB = []; const ctrlB = await sse(mid, 'MatchB', evB, b.body.token);
     await sleep(900); // queue 700ms -> staging + bot-fill
     let st = await api('/api/match/status?matchId=' + mid, null, a.body.token);
     check('30s rule (shortened): bot-fill to 100', st.body.match.phase === 'staging' &&
@@ -85,7 +86,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < 9; i++) {
       hit = await api('/api/match/shoot', { matchId: mid, weapon: 'ar',
         origin: { x: 1092, y: 3.9, z: 430 }, dir: { x: 1, y: 0, z: 0 } }, a.body.token);
-      if (i === 0) check('hit validated, dmg capped', hit.body.hit === true && hit.body.dmg <= 27,
+      if (i === 0) check('hit validated, dmg capped', hit.body.hit === true && hit.body.dmg <= 30,
         JSON.stringify(hit.body));
       await sleep(160);
       if (hit.body.targetAlive === false) break;

@@ -1,4 +1,45 @@
-# CIRCLE ROYALE — REAL GAME, Step 2
+# CIRCLE ROYALE — Version 1.0 👑
+
+Our first game. 100-player battle royale: Solo/Duos/Squads/Custom/Free
+Roam/Practice, Horse Race + Burger City Only LTMs, real accounts,
+friends, party voice, Admin HQ. Everything earned by playing — no shop,
+no payments. Live: https://circle-royale.onrender.com (Version 1.0 goes
+live after the GitHub push in LAUNCH-1.0.md; verify the Version 1.0
+stamp on screen and `"version":"1.0"` at /health).
+
+History below keeps its old version numbers.
+
+---
+## Earlier: v4.7.0 — REAL GAME, Step 2
+
+## v4.7.0 changes
+- **Voice connects either order:** explicit server voice-room join/leave;
+  staggered mic enable converges via voice-join events + re-offer +
+  delivered-count retry. Signaling and SSE are authenticated (SSE uses a
+  short single-use ticket), `from` is server-derived, party/friend +
+  not-blocked is enforced on server and client, kind allowlist, size cap
+  and rate limit on signals. Channel OFF/proximity gates transmit and
+  hear; block/remove/party-leave/logout drop peers and stop the mic.
+  ICE candidate queue, ICE restart/recreate with backoff + bye, mic gain
+  node, enable-mic race guard, touch HOLD TO TALK, honest privacy note
+  in VOICE CHAT (peer-to-peer, server never records, peers see your IP,
+  browser speech service may process Teammate listening online).
+- **Burger City Only synced:** one shared server loot deadline
+  (`burgerLootEndsAt`, `BURGER_LOOT_MS` env, default 75000) with
+  `serverNow` offset sync, polled through the whole match. Shooting,
+  reviving and reported hp changes are locked pre-play and during loot,
+  on client and server. Guest/offline keeps a landing clock.
+- **Free-tier persistence:** HQ auto-save is identity-checked (never
+  overwrites if any saved username is missing) with two rotating
+  browser slots; auto-restore triggers when any saved username is
+  missing and merges field-by-field (stats max, friends/history union,
+  ban in either copy, resolved report wins, audit newest 500). Empty
+  full-replace imports are refused without `confirmWipe`; corrupt data
+  files are quarantined with `.bak` rotation + fsync; autosave exports
+  no longer flood the audit log. This is still NOT permanent storage:
+  download backup files regularly. Permanent storage needs a paid disk
+  / Mom-approved hosting change — none added.
+- Env: `ADMIN_PIN`, optional `BURGER_LOOT_MS`.
 
 ## What "real" means now
 The HTML game alone can't do real multiplayer/voice/accounts — each player's
@@ -83,7 +124,7 @@ the test PINs/key; hosts ping `/health`.
 - `server.js` — the real server (accounts, presence, party, chat, voice
   signaling, reports/appeals/audit, Admin API)
 - `public/index.html` — launcher (login, lobby, party, chat, voice, PLAY)
-- `public/game.html` — the full CIRCLE ROYALE game (v2.9.0, Step 2 netcode built in, single file — 3D engine built in, no assets folder needed; it also opens on its own from Downloads/Desktop/inside the zip), served by the server
+- `public/game.html` — the full CIRCLE ROYALE Version 1.0 game (single file — 3D engine built in, no assets folder needed; it also opens on its own from Downloads/Desktop/inside the zip), served by the server
 - `public/admin.html` — real Admin HQ
 - `data/` — server database JSON (accounts + moderation), auto-created.
   Back this folder up; never share it (it has hashed PINs).
@@ -139,7 +180,7 @@ in with email + code, Owner/Admin with PIN + admin key. Page is noindex
   hooves, saddle/pommel/cantle/stirrups/girth/saddlebags, bridle +
   reins; walk/trot/gallop gaits, idle graze/ear flicks; hoofbeats,
   neigh on mount, snorts, hurt whinny (all spatial).
-- **Admin HQ as a standalone HTML file:** `admin-hq-standalone.html`
+- **Admin HQ as a standalone HTML file:** `circle-royale-admin-hq.html`
   (also delivered separately as `circle-royale-admin-hq.html`).
   Open it from Downloads/Desktop — no GitHub needed for the HQ file.
   Enter the server URL (default https://circle-royale.onrender.com),

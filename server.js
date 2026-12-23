@@ -1,4 +1,5 @@
-// CIRCLE ROYALE server
+// CIRCLE ROYALE Version 1.0 server
+const GAME_VERSION = '1.0';
 // Real accounts, presence/lobby, party rooms, chat, WebRTC voice signaling,
 // real Admin HQ data (accounts/reports/appeals/audit auto from this server).
 // Zero dependencies: Node built-ins only. Run: node server.js
@@ -29,10 +30,30 @@ const ACCOUNTS_FILE = path.join(DATA, 'accounts.json');
 const MOD_FILE = path.join(DATA, 'moderation.json');
 const STAFF_FILE = path.join(DATA, 'staff.json');
 
-function load(f, fb) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fb; } }
-function save(f, o) { // atomic-ish: tmp + rename so a crash mid-write can't corrupt accounts
-  try { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(o, null, 2)); fs.renameSync(tmp, f); return true; }
-  catch (e) { console.error('SAVE FAILED', f, e.message); return false; } }
+function load(f, fb) {
+  // v4.9.1 P5: a corrupt file is quarantined (never silently dropped),
+  // then the .bak rotation is tried before falling back to empty.
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {
+    if (e.code !== 'ENOENT') {
+      try { const q = f + '.corrupt-' + Date.now(); fs.renameSync(f, q);
+        console.error('CORRUPT DATA QUARANTINED', q, e.message); } catch {}
+      try { const bak = JSON.parse(fs.readFileSync(f + '.bak', 'utf8'));
+        console.error('Recovered', f, 'from .bak rotation'); return bak; } catch {}
+    }
+    return fb;
+  }
+}
+function save(f, o) { // tmp + fsync + .bak rotation + rename + dir fsync
+  try {
+    const tmp = f + '.tmp';
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeSync(fd, JSON.stringify(o, null, 2)); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    try { if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak'); } catch {}
+    fs.renameSync(tmp, f);
+    try { const dfd = fs.openSync(path.dirname(f), 'r'); fs.fsyncSync(dfd); fs.closeSync(dfd); } catch {}
+    return true;
+  } catch (e) { console.error('SAVE FAILED', f, e.message); return false; } }
 const SERVER_STARTED_AT = Date.now();
 // Render free tier disk is EPHEMERAL: data/ is wiped on every restart/
 // redeploy unless DATA_DIR points at a paid persistent disk. HQ warns
@@ -41,10 +62,11 @@ const PERSISTENCE = process.env.DATA_DIR
   ? { mode: 'persistent-disk', persistent: true, warning: null }
   : IS_PROD
     ? { mode: 'ephemeral-free-host', persistent: false,
-        warning: 'Free host storage: player accounts reset when the server restarts/redeploys. Export a backup from Admin HQ regularly, or add a persistent disk and set DATA_DIR.' }
+        warning: 'Free host storage resets on restart. Admin HQ auto-save is the persistence system: keep HQ open signed in as Owner/Admin so it auto-saves and auto-restores everyone after a reset.' }
     : { mode: 'local-folder', persistent: true, warning: null };
 
 let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps display case)
+if (!accounts || typeof accounts !== 'object' || Array.isArray(accounts)) accounts = {};
 // v3.0 migration: old test name -> Teammate in saved accounts/friends
 (function(){const OLD='K'+'ai';let changed=false;
  for(const a of Object.values(accounts)){ensureAccount(a);
@@ -58,6 +80,8 @@ let accounts = load(ACCOUNTS_FILE, {}); // lowerName -> record (username keeps d
  if(changed)save(ACCOUNTS_FILE,accounts);})();
 
 let moderation = load(MOD_FILE, { reports: [], appeals: [], audit: [] });
+if (!moderation || typeof moderation !== 'object' || Array.isArray(moderation)) moderation = { reports: [], appeals: [], audit: [] };
+for (const k of ['reports', 'appeals', 'audit']) if (!Array.isArray(moderation[k])) moderation[k] = [];
 if (!moderation.botAccounts || typeof moderation.botAccounts !== 'object') moderation.botAccounts = {};
 // ---- BOT ACCOUNTS (HQ roster) ----
 // The 50 named bots that fill matches. They are not login accounts and
@@ -103,7 +127,7 @@ function staffView(r){ return r?{id:r.id,email:r.email,name:r.name,role:r.role,d
 function genStaffCode(){ const abc='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const part=n=>Array.from({length:n},()=>abc[crypto.randomInt(abc.length)]).join(''); return 'CR-'+part(4)+'-'+part(4); }
 const PERMISSIONS={
  Owner:['view','warn','ban','reportResolve','reportNote','appealNote','appealDecide','staffView','staffManage','backupExport','backupImport'],
- Admin:['view','warn','ban','reportResolve','reportNote','appealNote','appealDecide','staffView','backupExport'],
+ Admin:['view','warn','ban','reportResolve','reportNote','appealNote','appealDecide','staffView','backupExport','backupImport'],
  Manager:['view','warn','reportResolve','reportNote','appealNote'],
  Employee:['view','reportNote','appealNote']};
 function can(admin,perm){ return !!admin && (PERMISSIONS[admin.role]||[]).includes(perm); }
@@ -192,13 +216,22 @@ function sendJson(res, code, obj) {
   }
   res.writeHead(code, headers); res.end(JSON.stringify(obj));
 }
-function readBody(req) {
-  return new Promise(resolve => { let b = ''; req.on('data', d => b += d);
-    req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } }); });
+function readBody(req, maxBytes) {
+  // v4.9.1 body size caps: default 256KB, backup import passes a larger cap.
+  const cap = maxBytes || 262144;
+  return new Promise(resolve => { let b = '', tooLarge = false;
+    if (+req.headers['content-length'] > cap) tooLarge = true;
+    req.on('data', d => { if (b.length + d.length > cap) { tooLarge = true; return; } b += d; });
+    req.on('end', () => {
+      if (tooLarge) return resolve({ __bodyTooLarge: true });
+      try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
+    req.on('error', () => resolve({})); });
 }
 function authUser(req, body) {
   const t = (req.headers.authorization || '').replace('Bearer ', '') || (body && body.token);
-  return sessions.get(t) || null;
+  const name = sessions.get(t) || null;
+  if (name) { const a = findAccount(name); if (a && isCurrentlyBanned(ensureAccount(a))) { sessions.delete(t); return null; } }
+  return name;
 }
 function authAdmin(req, body) {
   const t = (req.headers.authorization || '').replace('Bearer ', '') || (body && body.adminToken);
@@ -226,6 +259,46 @@ function broadcastUser(username,type,data){const msg=`event: ${type}\ndata: ${JS
 function relationOf(me,name){ if(!me) return 'none'; if(me.username===name) return 'self';
   if((me.blocked||[]).includes(name)) return 'blocked'; if((me.friends||[]).includes(name)) return 'friend';
   if((me.friendRequestsIn||[]).includes(name)) return 'in'; if((me.friendRequestsOut||[]).includes(name)) return 'out'; return 'none';}
+// ---- v4.9.1 voice rooms (V1/V2/V3) ----
+// Membership is explicit: enabling mic POSTs /api/voice/join, the server
+// broadcasts voice-join to party peers and returns current members, so
+// staggered mic-enable in either order converges (no presence-snapshot
+// deadlock). Signaling is authenticated; `from` is derived server-side.
+const voiceRooms = new Map(); // room -> Map(username -> {username,joinedAt,lastSeen})
+const sseTickets = new Map(); // ticket -> {username,room,exp} (single-use)
+const signalRate = new Map(); // username -> [timestamps]
+function canVoice(aName, bName) {
+  if (!aName || !bName || aName === bName) return false;
+  const a = findAccount(aName), b = findAccount(bName);
+  if (!a || !b) return false;
+  ensureAccount(a); ensureAccount(b);
+  if (a.blocked.includes(b.username) || b.blocked.includes(a.username)) return false;
+  if (a.friends.includes(b.username) || b.friends.includes(a.username)) return true;
+  for (const party of parties.values())
+    if (party.members.has(a.username) && party.members.has(b.username)) return true;
+  const ma = matches.get(playerMatch.get(a.username));
+  if (ma && ma.players.has(b.username) &&
+      ma.players.get(a.username).team === ma.players.get(b.username).team) return true;
+  return false;
+}
+function voiceMembers(room) {
+  const r = voiceRooms.get(room); if (!r) return [];
+  const now = Date.now();
+  for (const [u, m] of r) if (now - m.lastSeen > 25000) {
+    r.delete(u); broadcastUser(u, 'voice-leave', { room, from: u, reason: 'stale' });
+    for (const other of r.keys()) broadcastUser(other, 'voice-leave', { room, from: u, reason: 'stale' });
+  }
+  if (r.size === 0) voiceRooms.delete(room);
+  return r ? [...r.keys()] : [];
+}
+function voiceLeaveAll(username, reason) {
+  for (const [room, r] of [...voiceRooms]) {
+    if (!r.delete(username)) continue;
+    for (const other of r.keys())
+      broadcastUser(other, 'voice-leave', { room, from: username, reason: reason || 'left' });
+    if (r.size === 0) voiceRooms.delete(room);
+  }
+}
 function friendView(me,name){ if(name==='Teammate') return {username:'Teammate',level:17,xp:0,wins:0,elims:0,online:true,isTeammate:true,
     status:'Online',relation:relationOf(me,'Teammate')};
   const a=findAccount(name); if(!a) return null; const on=presence.has(a.username);
@@ -247,15 +320,34 @@ const MATCH_QUEUE_MS = +(process.env.MATCH_QUEUE_MS || 30000);
 const MATCH_STAGING_MS = +(process.env.MATCH_STAGING_MS || 20000);
 const MATCH_JETCAR_MS = +(process.env.MATCH_JETCAR_MS || 42000);
 const MATCH_TOTAL = 100, ISLAND_R = 880;
+// v4.9.1 B3: ONE loot-window constant, mirrored in the client
+// (BURGER_LOOT_MS there). The deadline is fixed from the server phase
+// (jetcarEndsAt/playStartAt + BURGER_LOOT_MS) so every real player
+// unlocks at the same server instant; landing late = less loot time.
+const BURGER_LOOT_MS = Math.max(1000, Math.min(600000,
+  +(process.env.BURGER_LOOT_MS || 75000)));
+function burgerLootEndsAt(m) {
+  if (!m || m.mode !== 'burger') return 0;
+  const start = m.playStartAt || m.jetcarEndsAt || 0;
+  return start ? start + BURGER_LOOT_MS : 0;
+}
+function burgerLootActiveAt(m, now) { // B8: purely time-based
+  const end = burgerLootEndsAt(m);
+  return !!end && now < end;
+}
+function combatLocked(m, now) { if (!m || m.mode === 'horserace') return true;
+  if (m.phase !== 'play') return true;
+  return burgerLootActiveAt(m, now);
+}
 const CIRCLE_PHASES = [
   { wait: 205, shrink: 95, r: 555, dps: 1 }, { wait: 150, shrink: 80, r: 358, dps: 1 },
   { wait: 125, shrink: 65, r: 227, dps: 2 }, { wait: 110, shrink: 55, r: 135, dps: 5 },
   { wait: 95, shrink: 48, r: 76, dps: 5 }, { wait: 80, shrink: 42, r: 42, dps: 8 },
   { wait: 65, shrink: 36, r: 20, dps: 10 }, { wait: 50, shrink: 32, r: 6, dps: 10 }];
 const WEAPON_TABLE = { // server caps: damage/rate/range mirror the client
-  ar: { dmg: 15, rate: .15, range: 190 }, pump: { dmg: 32, rate: 1.0, range: 42 },
-  smg: { dmg: 10, rate: .08, range: 110 }, sniper: { dmg: 72, rate: 1.8, range: 420 },
-  pistol: { dmg: 14, rate: .3, range: 120 }, rocket: { dmg: 88, rate: 1.7, range: 340 },
+  ar: { dmg: 16, rate: .15, range: 190 }, pump: { dmg: 9, pellets: 8, rate: 1.0, range: 42 },
+  smg: { dmg: 9, rate: .08, range: 110 }, sniper: { dmg: 80, rate: 1.8, range: 420 },
+  pistol: { dmg: 18, rate: .25, range: 120 }, rocket: { dmg: 88, rate: 1.7, range: 340 },
   frostbite: { dmg: 13, rate: .16, range: 190 }, peppermint: { dmg: 9, rate: .075, range: 105 },
   icicle: { dmg: 78, rate: 1.9, range: 440 }, snowball: { dmg: 34, rate: .85, range: 160 },
   blizzard: { dmg: 135, rate: 2.6, range: 380 } };
@@ -307,8 +399,10 @@ function matchSnapshot(m) {
   const now = Date.now();
   return { matchId: m.id, mode: m.mode, phase: m.phase, serverNow: now,
     queueEndsAt: m.queueEndsAt, stagingEndsAt: m.stagingEndsAt, jetcarEndsAt: m.jetcarEndsAt,
-    playStartAt: m.playStartAt, burgerLootEndsAt: m.mode==='burger'&&m.playStartAt?m.playStartAt+75000:0, total: m.total || MATCH_TOTAL, label: m.label || m.mode, realCount: m.players.size,
-    botCount: m.botCount, botNames: m.botNames, lootSeed: m.lootSeed, busAngle: m.busAngle,
+    playStartAt: m.playStartAt, burgerLootEndsAt: burgerLootEndsAt(m), burgerLootMs: BURGER_LOOT_MS, combatLocked: combatLocked(m, now), total: m.total || MATCH_TOTAL, label: m.label || m.mode, realCount: m.players.size,
+    botCount: aliveBotCount(m), botNames: m.botNames, lootSeed: m.lootSeed, busAngle: m.busAngle, authority: 1,
+    bots: (m.bots||[]).map(b=>({id:b.id,name:b.name,x:Math.round(b.x*10)/10,y:b.y,z:Math.round(b.z*10)/10,yaw:b.yaw,hp:Math.round(b.hp),shield:Math.round(b.shield),alive:b.alive,weapon:b.weapon,state:b.state})),
+    loot: (m.loot||[]).filter(l=>!l.taken).map(l=>({id:l.id,kind:l.kind,x:l.x,z:l.z})), lootTaken: m.lootTaken||0,
     circle: circleAt(m, now), winner: m.winner,
     players: [...m.players.values()].map(matchPlayer) };
 }
@@ -319,7 +413,7 @@ function creditAccount(username, fn) {
 function elimPlayer(m, p, attacker, weapon) {
   if (!p.alive) return;
   p.alive = false; p.knocked = false; p.hp = 0;
-  p.placement = [...m.players.values()].filter(x => x.alive).length + m.botCount;
+  p.placement = [...m.players.values()].filter(x => x.alive).length + aliveBotCount(m);
   if (attacker && attacker !== p) {
     attacker.elims++;
     creditAccount(attacker.username, a => { a.elims = (a.elims || 0) + 1; });
@@ -327,7 +421,7 @@ function elimPlayer(m, p, attacker, weapon) {
   broadcastMatch(m, 'matchElim', { matchId: m.id, username: p.username,
     by: attacker ? attacker.username : null, weapon: weapon || null, placement: p.placement });
   const aliveReal = [...m.players.values()].filter(x => x.alive);
-  if (aliveReal.length === 1 && m.botCount === 0) {
+  if (aliveReal.length === 1 && aliveBotCount(m) === 0) {
     m.winner = aliveReal[0].username; m.phase = 'ended'; m.endedAt = Date.now();
     creditAccount(m.winner, a => { a.wins = (a.wins || 0) + 1; });
     broadcastMatch(m, 'matchEnd', { matchId: m.id, winner: m.winner });
@@ -368,7 +462,7 @@ function removeFromMatch(username, reason) {
   broadcastMatch(m, 'matchLeft', { matchId: m.id, username, reason: reason || 'Left match' });
   if (m.players.size === 0) { matches.delete(m.id); return true; }
   const aliveReal = [...m.players.values()].filter(x => x.alive);
-  if (wasAlive && m.phase === 'play' && aliveReal.length === 1 && m.botCount === 0 && !m.winner) {
+  if (wasAlive && m.phase === 'play' && aliveReal.length === 1 && aliveBotCount(m) === 0 && !m.winner) {
     m.winner = aliveReal[0].username; m.phase = 'ended'; m.endedAt = Date.now();
     creditAccount(m.winner, a => { a.wins = (a.wins || 0) + 1; });
     broadcastMatch(m, 'matchEnd', { matchId: m.id, winner: m.winner });
@@ -390,13 +484,79 @@ function pruneStaleMatches(now) {
     }
   }
 }
+
+// ---- v5.0.0 server-authoritative bots + loot ----
+// Server owns bot entities and loot registry for signed-in matches.
+// Clients render/report inputs; offline/guest/file modes keep local sim.
+const AUTH_POIS=[[330,-360],[0,80],[40,-620],[-560,-300],[-250,-160],[520,-40],[-470,300],[590,390],[-40,610],[300,700]];
+function mulberry(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function aliveBotCount(m){return m&&m.bots?m.bots.filter(b=>b.alive).length:(m?m.botCount||0:0)}
+function initAuthority(m){
+  const rnd=mulberry(m.lootSeed||1); m.bots=[]; m.loot=[]; m.lootTaken=0;
+  const weapons=['ar','smg','pump','pistol','sniper'];
+  for(let i=0;i<m.botCount;i++){const poi=AUTH_POIS[i%AUTH_POIS.length];
+    const a=rnd()*6.283,d=20+rnd()*130;
+    m.bots.push({id:'bot'+i,name:m.botNames[i]||('Bot'+i),x:poi[0]+Math.cos(a)*d,y:3,z:poi[1]+Math.sin(a)*d,
+      yaw:rnd()*6.283,hp:100,shield:Math.floor(rnd()*50),alive:true,weapon:weapons[Math.floor(rnd()*weapons.length)],
+      state:'ground',tx:poi[0],tz:poi[1],nextThink:0,lastShotAt:0,skill:.35+rnd()*.5});}
+  const kinds=['ar','smg','pump','pistol','sniper','shield','heal','ammo','grenade'];
+  for(let i=0;i<240;i++){const poi=AUTH_POIS[Math.floor(rnd()*AUTH_POIS.length)];
+    const a=rnd()*6.283,d=rnd()*150;
+    m.loot.push({id:'L'+i,kind:kinds[Math.floor(rnd()*kinds.length)],
+      x:Math.round(poi[0]+Math.cos(a)*d),z:Math.round(poi[1]+Math.sin(a)*d),taken:false,takenBy:null});}
+}
+function damageBot(m,b,amt,attacker,weapon){
+  if(!b.alive||amt<=0)return; let left=amt;
+  if(b.shield>0){const ab=Math.min(b.shield,left);b.shield-=ab;left-=ab}
+  b.hp-=left;
+  if(b.hp<=0){b.hp=0;b.alive=false;m.botCount=aliveBotCount(m);
+    if(attacker&&attacker.username){attacker.elims++;creditAccount(attacker.username,a=>{a.elims=(a.elims||0)+1})}
+    broadcastMatch(m,'matchElim',{matchId:m.id,username:b.name,by:attacker?attacker.username:null,weapon:weapon||null,bot:true});
+    checkMatchWinner(m);}
+}
+function checkMatchWinner(m){
+  if(m.phase!=='play'||m.winner)return;
+  const aliveReal=[...m.players.values()].filter(x=>x.alive);
+  if(aliveReal.length===1&&aliveBotCount(m)===0){m.winner=aliveReal[0].username;m.phase='ended';m.endedAt=Date.now();
+    creditAccount(m.winner,a=>{a.wins=(a.wins||0)+1});
+    broadcastMatch(m,'matchEnd',{matchId:m.id,winner:m.winner});}
+  else if(aliveReal.length===0&&aliveBotCount(m)>0){const b=m.bots.find(x=>x.alive);m.winner=b?b.name:'Bots';m.phase='ended';m.endedAt=Date.now();
+    broadcastMatch(m,'matchEnd',{matchId:m.id,winner:m.winner,botWinner:true});}
+}
+function tickAuthority(m,now){
+  if(!m.bots||m.phase!=='play'||m.mode==='horserace')return;
+  const dt=Math.min(.25,Math.max(0,(now-(m.lastAuthTick||now))/1000)); m.lastAuthTick=now;
+  if(!dt)return; const c=circleAt(m,now),locked=combatLocked(m,now);
+  for(const b of m.bots){if(!b.alive)continue;
+    if(Math.hypot(b.x-c.cur.x,b.z-c.cur.z)>c.cur.r&&!locked){damageBot(m,b,c.dps*dt,null,'Riftwall');if(!b.alive)continue}
+    if(now>=b.nextThink){b.nextThink=now+1500+Math.random()*2500;
+      const outside=Math.hypot(b.x-c.cur.x,b.z-c.cur.z)>c.cur.r*.85;
+      if(outside){const a=Math.random()*6.283,d=Math.random()*c.cur.r*.5;b.tx=c.cur.x+Math.cos(a)*d;b.tz=c.cur.z+Math.sin(a)*d}
+      else{const l=(m.loot||[]).find(x=>!x.taken&&Math.hypot(x.x-b.x,x.z-b.z)<180);
+        if(l){b.tx=l.x;b.tz=l.z}else{const a=Math.random()*6.283;b.tx=b.x+Math.cos(a)*120;b.tz=b.z+Math.sin(a)*120}}}
+    const dx=b.tx-b.x,dz=b.tz-b.z,dist=Math.hypot(dx,dz);
+    if(dist>3){const sp=5.6*dt;b.x+=dx/dist*Math.min(sp,dist);b.z+=dz/dist*Math.min(sp,dist);b.yaw=Math.atan2(dx,dz)}
+    const loot=(m.loot||[]).find(l=>!l.taken&&Math.hypot(l.x-b.x,l.z-b.z)<3);
+    if(loot){loot.taken=true;loot.takenBy=b.name;m.lootTaken++;
+      if(loot.kind==='shield')b.shield=Math.min(100,b.shield+50);
+      if(loot.kind==='heal')b.hp=Math.min(100,b.hp+40);}
+    if(!locked&&now-b.lastShotAt>1800){
+      let target=null,bd=38;
+      for(const p of m.players.values()){if(!p.alive||p.knocked)continue;const d=Math.hypot(p.x-b.x,p.z-b.z);if(d<bd){bd=d;target=p}}
+      if(target&&Math.random()<b.skill){b.lastShotAt=now;b.yaw=Math.atan2(target.x-b.x,target.z-b.z);
+        damageMatchPlayer(m,target,2+Math.random()*4,{username:b.name},b.weapon);}
+      else if(!target){const ob=m.bots.find(o=>o!==b&&o.alive&&Math.hypot(o.x-b.x,o.z-b.z)<45);
+        if(ob&&Math.random()<b.skill*.6){b.lastShotAt=now;damageBot(m,ob,5+Math.random()*10,{username:b.name},b.weapon)}}}
+  }
+  m.botCount=aliveBotCount(m); checkMatchWinner(m);
+}
 function startStaging(m) {
   m.phase = 'staging';
   m.botCount = Math.max(0, (m.total || MATCH_TOTAL) - m.players.size);
   const botPool = BOT_ACCOUNT_NAMES.filter(n => !isCurrentlyBanned(botState(n)));
   m.botNames = Array.from({ length: m.botCount },
     (_, i) => botPool[i % botPool.length] + (i >= botPool.length ? Math.floor(i / botPool.length) + 1 : ''));
-  m.stagingEndsAt = Date.now() + MATCH_STAGING_MS;
+  m.stagingEndsAt = Date.now() + MATCH_STAGING_MS; initAuthority(m);
   for (const p of m.players.values())
     creditAccount(p.username, a => { a.matches = (a.matches || 0) + 1; });
   audit('SERVER', 'match-start', m.id, `${m.players.size} real + ${m.botCount} bots (${m.mode})`);
@@ -412,14 +572,14 @@ setInterval(() => {
     } else if (m.phase === 'jetcar' && now >= m.jetcarEndsAt) {
       m.phase = 'play'; m.playStartAt = m.jetcarEndsAt; broadcastMatch(m, 'matchPhase');
     }
-    if (m.phase === 'play') {
+    if (m.phase === 'play') { tickAuthority(m, now);
       // storm tick 1/s + knocked bleed-out, server authoritative
       if (!m.lastStormTick || now - m.lastStormTick >= 1000) {
         m.lastStormTick = now;
         const c = circleAt(m, now);
         for (const p of m.players.values()) {
           if (!p.alive || p.state === 'bus' || p.state === 'fall') continue;
-          if (m.mode !== 'horserace' && !(m.mode==='burger'&&now<m.playStartAt+75000) && Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
+          if (m.mode !== 'horserace' && !burgerLootActiveAt(m, now) && Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
             damageMatchPlayer(m, p, c.dps, null, 'Riftwall');
           if (p.knocked && now - (p.knockedAt || now) > 60000)
             elimPlayer(m, p, null, 'Bleed out');
@@ -433,6 +593,119 @@ setInterval(() => {
   }
 }, 200);
 
+
+// ---- v4.9.1 P2 field-level merge (backup import / auto-restore) ----
+function unionStrings(a, b) { return [...new Set([...(a || []), ...(b || [])])]; }
+function mergeHistory(a, b) {
+  const seen = new Set(), out = [];
+  for (const h of [...(a || []), ...(b || [])]) {
+    if (!h || typeof h !== 'object') continue;
+    const key = JSON.stringify(h);
+    if (seen.has(key)) continue; seen.add(key); out.push(h);
+  }
+  return out.sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 100);
+}
+function mergeReportStats(a, b) {
+  const ra = ensureReportStats(a || {}), rb = ensureReportStats(b || {});
+  const out = {};
+  for (const k of ['filed', 'confirmed', 'dismissed', 'falseStrikes', 'falseWarnings', 'falseBans', 'lastFalseAt'])
+    out[k] = Math.max(ra[k] || 0, rb[k] || 0);
+  out.falseWarned = !!(ra.falseWarned || rb.falseWarned);
+  return out;
+}
+function mergeBanState(cur, old) {
+  // Ban in EITHER copy wins (a restore must never unban by accident);
+  // permanent beats timed, later banUntil beats earlier.
+  const permanent = !!(cur.permanent || old.permanent);
+  const banUntil = Math.max(cur.banUntil || 0, old.banUntil || 0);
+  const banned = !!(cur.banned || old.banned || permanent || banUntil > Date.now());
+  const reasonSrc = permanent ? (cur.permanent ? cur : old)
+    : (old.banUntil || 0) > (cur.banUntil || 0) ? old : cur;
+  return { banned, permanent, banUntil,
+    banReason: banned ? (reasonSrc.banReason || cur.banReason || old.banReason || null) : null };
+}
+function mergeAccountRecords(cur, old) {
+  ensureAccount(cur); ensureAccount(old);
+  const out = { ...old, ...cur }; // current credentials/identity win
+  out.username = cur.username; out.salt = cur.salt; out.pinHash = cur.pinHash;
+  if (cur.pinScheme) out.pinScheme = cur.pinScheme; else delete out.pinScheme;
+  for (const k of ['level', 'xp', 'wins', 'elims', 'matches', 'warnings', 'bans'])
+    out[k] = Math.max(cur[k] || 0, old[k] || 0);
+  out.level = Math.max(1, out.level);
+  for (const k of ['friends', 'friendRequestsIn', 'friendRequestsOut', 'blocked'])
+    out[k] = unionStrings(cur[k], old[k]);
+  // A block in either copy removes the friendship in the merged copy.
+  out.friends = out.friends.filter(n => !out.blocked.includes(n));
+  out.history = mergeHistory(cur.history, old.history);
+  out.reportStats = mergeReportStats(cur, old);
+  Object.assign(out, mergeBanState(cur, old));
+  out.gift = cur.gift || old.gift || null;
+  out.createdAt = Math.min(cur.createdAt || Infinity, old.createdAt || Infinity);
+  if (!isFinite(out.createdAt)) out.createdAt = Date.now();
+  out.lastLogin = Math.max(cur.lastLogin || 0, old.lastLogin || 0) || null;
+  return ensureAccount(out);
+}
+function mergeNotes(a, b) {
+  const seen = new Set(), out = [];
+  for (const n of [...(a || []), ...(b || [])]) {
+    const key = JSON.stringify(n);
+    if (seen.has(key)) continue; seen.add(key); out.push(n);
+  }
+  return out.sort((x, y) => (x.at || 0) - (y.at || 0));
+}
+function mergeReports(cur, old) {
+  const byId = new Map();
+  const keyOf = r => r.id || ((r.at || 0) + ':' + r.by + ':' + r.target + ':' + r.reason);
+  for (const r of [...(old || []), ...(cur || [])]) {
+    if (!r || typeof r !== 'object') continue;
+    const k = keyOf(r), prev = byId.get(k);
+    if (!prev) { byId.set(k, r); continue; }
+    // Resolved beats open; between two resolved, the newer decision wins.
+    const prevResolved = prev.status && prev.status !== 'open';
+    const rResolved = r.status && r.status !== 'open';
+    let winner = prev;
+    if (rResolved && !prevResolved) winner = r;
+    else if (rResolved && prevResolved && (r.resolvedAt || 0) > (prev.resolvedAt || 0)) winner = r;
+    byId.set(k, { ...winner, notes: mergeNotes(prev.notes, r.notes) });
+  }
+  return [...byId.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function mergeAppeals(cur, old) {
+  const byId = new Map();
+  const keyOf = a => a.id || ((a.at || 0) + ':' + a.username);
+  for (const a of [...(old || []), ...(cur || [])]) {
+    if (!a || typeof a !== 'object') continue;
+    const k = keyOf(a), prev = byId.get(k);
+    if (!prev) { byId.set(k, a); continue; }
+    const decided = x => x.status && x.status !== 'pending';
+    const winner = decided(a) && !decided(prev) ? a : decided(a) && decided(prev) && (a.decidedAt||a.resolvedAt||0)>(prev.decidedAt||prev.resolvedAt||0) ? a : prev;
+    byId.set(k, { ...winner, notes: mergeNotes(prev.notes, a.notes) });
+  }
+  return [...byId.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function mergeAudit(cur, old) {
+  const seen = new Set(), out = [];
+  for (const a of [...(cur || []), ...(old || [])]) {
+    if (!a || typeof a !== 'object') continue;
+    const key = a.id || JSON.stringify(a);
+    if (seen.has(key)) continue; seen.add(key); out.push(a);
+  }
+  return out.sort((x, y) => (y.at || 0) - (x.at || 0)); // newest first, cap 500 at call site
+}
+function mergeBotAccounts(cur, old) {
+  const out = { ...(old || {}) };
+  for (const [name, rec] of Object.entries(cur || {})) {
+    if (!out[name]) { out[name] = rec; continue; }
+    const o = out[name];
+    out[name] = { ...o, ...rec,
+      warnings: Math.max(rec.warnings || 0, o.warnings || 0),
+      bans: Math.max(rec.bans || 0, o.bans || 0),
+      history: mergeHistory(rec.history, o.history),
+      reportStats: mergeReportStats(rec, o),
+      ...mergeBanState(rec, o) };
+  }
+  return out;
+}
 
 const server = http.createServer(async (req, res) => {
   if (req.url && (req.url.startsWith('/api/admin/') || req.url.startsWith('/health'))) {
@@ -454,7 +727,7 @@ const server = http.createServer(async (req, res) => {
     try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
     const counts = accountCounts();
     return sendJson(res, dataOk ? 200 : 503,
-      { ok: dataOk, game: 'CIRCLE ROYALE', adminCors: true, hqVersion: 'hq-html-2', friends: 'real-accounts-only',
+      { ok: dataOk, game: 'CIRCLE ROYALE', version: GAME_VERSION, burgerLootMs: BURGER_LOOT_MS, adminCors: true, hqVersion: 'hq-html-2', friends: 'real-accounts-only',
         startedAt: SERVER_STARTED_AT, uptimeSec: Math.round(process.uptime()),
         accounts: counts.players, playerAccounts: counts.players,
         botAccounts: counts.bots, totalAccounts: counts.total,
@@ -560,6 +833,9 @@ const server = http.createServer(async (req, res) => {
     const u = sessions.get(t);
     if (t) sessions.delete(t);
     if (u) {
+      voiceLeaveAll(u, 'logout');
+      for (const c of [...clients]) if (c.username === u) {
+        clients.delete(c); try { c.res.end(); } catch {} }
       removeFromMatch(u, 'Logged out');
       presence.delete(u);
       for (const [code, party] of parties) {
@@ -638,10 +914,14 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/friends/cancel') { rm(me.friendRequestsOut,tName); if(target) rm(target.friendRequestsIn,u);
       saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
     if (p === '/api/friends/remove') { rm(me.friends,tName); if(target) rm(target.friends,u);
+      broadcastUser(u,'voice-drop',{from:tName,reason:'removed'});
+      broadcastUser(tName,'voice-drop',{from:u,reason:'removed'});
       saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
     if (p === '/api/friends/block') { if(!me.blocked.includes(tName)) me.blocked.push(tName);
       rm(me.friends,tName); rm(me.friendRequestsIn,tName); rm(me.friendRequestsOut,tName);
       if(target){rm(target.friends,u);rm(target.friendRequestsIn,u);rm(target.friendRequestsOut,u);}
+      broadcastUser(u,'voice-drop',{from:tName,reason:'blocked'});
+      broadcastUser(tName,'voice-drop',{from:u,reason:'blocked'});
       saveBoth(); return sendJson(res,200,{ok:true,state:friendsState(me)}); }
     if (p === '/api/friends/unblock') { rm(me.blocked,tName); saveBoth();
       return sendJson(res,200,{ok:true,state:friendsState(me)}); }
@@ -680,6 +960,8 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req); const u = authUser(req, body);
     const party = parties.get(String(body.code || '').toUpperCase());
     if (party && u) { party.members.delete(u);
+      for (const other of party.members.keys())
+        broadcastUser(other, 'voice-drop', { from: u, reason: 'party-leave' });
       if (party.members.size === 0) parties.delete(party.code);
       else { if (party.leader === u) party.leader = [...party.members.keys()][0]; broadcast(party.code, 'party', partyState(party.code)); } }
     if (u) touch(u, { party: null, ready: false });
@@ -713,7 +995,9 @@ const server = http.createServer(async (req, res) => {
         busAngle: Math.random() * Math.PI * 2, circle: genCircle(), winner: null, lastStormTick: 0, lastActivity: Date.now(), label: String(body.label || mode).slice(0, 40) };
       matches.set(m.id, m);
     }
-    const teamKey = body.partyCode ? 'party:' + String(body.partyCode).toUpperCase() : 'solo:' + u;
+    const partyOk = teamSize > 1 && body.partyCode && parties.has(String(body.partyCode).toUpperCase()) && parties.get(String(body.partyCode).toUpperCase()).members.has(u);
+    let teamKey = partyOk ? 'party:' + String(body.partyCode).toUpperCase() : 'solo:' + u;
+    if (partyOk && [...m.players.values()].filter(x => x.team === m.teamKeys.get(teamKey)).length >= teamSize) teamKey = 'solo:' + u;
     if (!m.teamKeys.has(teamKey)) m.teamKeys.set(teamKey, m.teamKeys.size + 1);
     m.players.set(u, { username: u, team: m.teamKeys.get(teamKey),
       x: mode === 'horserace' ? 5200 : 1095, y: 2.4, z: mode === 'horserace' ? -5200 : 430, yaw: 0, pitch: 0, speed: 0, state: 'spawn', crouch: 0,
@@ -725,8 +1009,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/match/status') {
     const u = authUser(req, {});
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
     const m = matches.get(url.searchParams.get('matchId') || playerMatch.get(u));
-    if (!m) return sendJson(res, 404, { error: 'No match' });
+    if (!m || !m.players.has(u)) return sendJson(res, 404, { error: 'No match' });
     return sendJson(res, 200, { match: matchSnapshot(m), you: u });
   }
   if (p === '/api/match/state' && req.method === 'POST') {
@@ -741,11 +1026,14 @@ const server = http.createServer(async (req, res) => {
     const inRace = m.mode === 'horserace' && Math.hypot(x - 5200, z + 5200) <= 260;
     if ((!inRace && Math.hypot(x, z) > 1400) || y < -10 || y > 320)
       return sendJson(res, 400, { error: 'Out of bounds', rejected: true });
-    const state = ['spawn', 'bus', 'fall', 'ground'].includes(body.state) ? body.state : 'ground';
-    const dt = Math.max(.05, (now - pl.lastStateAt) / 1000);
+    let state = ['spawn', 'bus', 'fall', 'ground'].includes(body.state) ? body.state : 'ground';
+    if (m.phase === 'play' && state === 'bus') state = 'ground';
+    if (m.phase !== 'play' && state === 'fall' && m.phase !== 'jetcar') state = 'ground';
+    const dtRaw = (now - pl.lastStateAt) / 1000;
+    const dt = Math.min(1, Math.max(0, dtRaw));
     const dist = Math.hypot(x - pl.x, y - pl.y, z - pl.z);
     const maxSpeed = state === 'bus' ? 90 : state === 'fall' ? 55 : 16;
-    if (dist > maxSpeed * dt + 12 && pl.alive) { // teleport/speed check (basic anti-cheat)
+    if (dist > maxSpeed * Math.max(dt,.05) + .35 && pl.alive) {
       pl.speedFlags++;
       if (pl.speedFlags === 5) audit('SERVER', 'speed-flags', u, 'Repeated impossible movement in ' + m.id);
       return sendJson(res, 200, { ok: false, rejected: true, reason: 'speed',
@@ -757,33 +1045,43 @@ const server = http.createServer(async (req, res) => {
     pl.crouch = Math.max(0, Math.min(1, +body.crouch || 0));
     pl.weapon = typeof body.weapon === 'string' ? body.weapon.slice(0, 20) : null;
     pl.anim = typeof body.anim === 'string' ? body.anim.slice(0, 20) : 'idle';
-    // bot damage happens on clients: accept reported hp/shield only downward
-    if (Number.isFinite(+body.hp)) pl.hp = Math.max(0, Math.min(pl.hp, +body.hp));
-    if (Number.isFinite(+body.shield)) pl.shield = Math.max(0, Math.min(100, +body.shield));
+    // bot damage happens on clients: accept reported hp/shield only downward.
+    // v4.9.1 B5: while combat is locked (pre-play / burger loot) reported
+    // hp/shield changes are ignored entirely — no damage can land early.
+    const locked = combatLocked(m, now);
+    if (!locked) {
+      const gainCap = 60 * Math.max(dt, .05) + 5; // heal/shield channel rate cap
+      if (Number.isFinite(+body.hp)) pl.hp = Math.max(0, Math.min(100, Math.min(pl.hp + gainCap, +body.hp)));
+      if (Number.isFinite(+body.shield)) pl.shield = Math.max(0, Math.min(100, Math.min(pl.shield + gainCap, +body.shield)));
+      if (pl.hp <= 0 && pl.alive && !pl.knocked) { pl.knocked = true; pl.knockedHp = 100; }
+    }
     return sendJson(res, 200, { ok: true, hp: Math.round(pl.hp), shield: Math.round(pl.shield),
-      alive: pl.alive, knocked: pl.knocked });
+      alive: pl.alive, knocked: pl.knocked, combatLocked: locked,
+      burgerLootEndsAt: burgerLootEndsAt(m), serverNow: now });
   }
   if (p === '/api/match/shoot' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
     const m = matches.get(body.matchId); const shooter = m && m.players.get(u);
     if (!shooter) return sendJson(res, 404, { error: 'Not in match' });
     if (!shooter.alive || shooter.knocked) return sendJson(res, 200, { hit: false, reason: 'down' });
-    if (m.mode==='burger' && m.playStartAt && Date.now()<m.playStartAt+75000) return sendJson(res, 200, { hit: false, reason: 'loot' });
+    if (combatLocked(m, Date.now())) return sendJson(res, 200, { hit: false,
+      reason: m.phase !== 'play' ? 'pre-play' : 'loot', combatLocked: true,
+      burgerLootEndsAt: burgerLootEndsAt(m), serverNow: Date.now() });
     const w = WEAPON_TABLE[body.weapon];
     if (!w) return sendJson(res, 400, { error: 'Unknown weapon' });
     const now = Date.now();
-    if (now - shooter.lastShotAt < w.rate * 1000 * .8)
-      return sendJson(res, 200, { hit: false, reason: 'rate' });
-    shooter.lastShotAt = now;
+    if (now - shooter.lastShotAt < w.rate * 1000 * .92) {
+      shooter.rateFlags=(shooter.rateFlags||0)+1; if(shooter.rateFlags===8) audit('SERVER','fire-rate-flags',u,'Repeated impossible fire rate in '+m.id); return sendJson(res, 200, { hit: false, reason: 'rate' }); }
     const o = body.origin || {}, d = body.dir || {};
     const dl = Math.hypot(+d.x || 0, +d.y || 0, +d.z || 0);
     if (!dl || ![o.x, o.y, o.z].every(v => Number.isFinite(+v)))
       return sendJson(res, 400, { error: 'Bad shot' });
-    if (Math.hypot(+o.x - shooter.x, +o.y - (shooter.y + 1.5), +o.z - shooter.z) > 8)
-      return sendJson(res, 200, { hit: false, reason: 'origin' });
+    if (Math.hypot(+o.x - shooter.x, +o.y - (shooter.y + 1.5), +o.z - shooter.z) > 3.5) {
+      shooter.originFlags=(shooter.originFlags||0)+1; if(shooter.originFlags===5) audit('SERVER','shot-origin-flags',u,'Repeated impossible shot origin in '+m.id); return sendJson(res, 200, { hit: false, reason: 'origin' }); }
+    shooter.lastShotAt = now;
     const dir = { x: d.x / dl, y: d.y / dl, z: d.z / dl };
     let best = null;
-    for (const t of m.players.values()) {
+    for (const t of [...m.players.values(), ...(m.bots||[])]) {
       if (t === shooter || !t.alive || t.team === shooter.team) continue;
       for (const part of [{ cy: t.y + 1.62, r: .38, head: true }, { cy: t.y + .95, r: .68, head: false }]) {
         const ox = t.x - o.x, oy = part.cy - o.y, oz = t.z - o.z;
@@ -797,16 +1095,36 @@ const server = http.createServer(async (req, res) => {
     broadcastMatch(m, 'matchShot', { matchId: m.id, by: u, weapon: body.weapon,
       origin: { x: +o.x, y: +o.y, z: +o.z }, dir });
     if (!best) return sendJson(res, 200, { hit: false });
-    const dmg = Math.round(w.dmg * (best.head ? 1.75 : 1));
-    damageMatchPlayer(m, best.target, dmg, shooter, body.weapon);
-    return sendJson(res, 200, { hit: true, target: best.target.username, head: best.head,
+    const rar = Math.max(.85, Math.min(1.3, +body.rarityMult || 1));
+    const pellets = w.pellets ? Math.max(1, Math.min(w.pellets, Math.round(+body.pelletsHit || w.pellets))) : 1;
+    const dmg = Math.round(w.dmg * pellets * rar * (best.head ? 1.9 : 1));
+    if (best.target.id && String(best.target.id).startsWith('bot')) damageBot(m, best.target, dmg, shooter, body.weapon); else damageMatchPlayer(m, best.target, dmg, shooter, body.weapon);
+    return sendJson(res, 200, { hit: true, target: best.target.username || best.target.name, head: best.head,
       dmg, targetHp: Math.round(best.target.hp), targetAlive: best.target.alive,
       targetKnocked: best.target.knocked });
+  }
+
+  if (p === '/api/match/loot' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    const m = matches.get(body.matchId); const pl = m && m.players.get(u);
+    if (!pl) return sendJson(res, 404, { error: 'Not in match' });
+    const item = (m.loot || []).find(l => l.id === body.lootId);
+    if (!item) return sendJson(res, 404, { error: 'No loot' });
+    if (item.taken) return sendJson(res, 200, { ok: false, taken: true, takenBy: item.takenBy });
+    if (Math.hypot(pl.x - item.x, pl.z - item.z) > 8)
+      return sendJson(res, 200, { ok: false, reason: 'too-far' });
+    item.taken = true; item.takenBy = u; m.lootTaken = (m.lootTaken || 0) + 1;
+    broadcastMatch(m, 'lootTaken', { matchId: m.id, lootId: item.id, kind: item.kind, by: u });
+    return sendJson(res, 200, { ok: true, kind: item.kind, lootId: item.id });
   }
   if (p === '/api/match/revive' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
     const m = matches.get(body.matchId); const me = m && m.players.get(u);
     const t = m && m.players.get(body.target);
+    if (m && combatLocked(m, Date.now()))
+      return sendJson(res, 409, { error: 'Combat is locked during the loot phase',
+        reason: m.phase !== 'play' ? 'pre-play' : 'loot', combatLocked: true,
+        burgerLootEndsAt: burgerLootEndsAt(m), serverNow: Date.now() });
     if (!me || !t || !me.alive || me.knocked || !t.knocked || t.team !== me.team)
       return sendJson(res, 400, { error: 'Cannot revive' });
     if (Math.hypot(me.x - t.x, me.z - t.z) > 4) return sendJson(res, 400, { error: 'Too far' });
@@ -852,11 +1170,90 @@ const server = http.createServer(async (req, res) => {
     broadcast(body.room || 'LOBBY', 'chat', { from: u, text: String(body.text || '').slice(0, 200) });
     return sendJson(res, 200, { ok: true });
   }
-  if (p === '/api/signal' && req.method === 'POST') { // WebRTC voice signaling relay
-    const body = await readBody(req);
-    const msg = `event: signal\ndata: ${JSON.stringify({ from: body.from, kind: body.kind, data: body.data })}\n\n`;
-    for (const c of clients) if (c.room === body.room && c.playerId === body.to) c.res.write(msg);
+  if (p === '/api/events/ticket' && req.method === 'POST') {
+    // EventSource cannot send Authorization headers: short single-use
+    // ticket bound to the signed-in user + room (V2).
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const room = String(body.room || 'LOBBY').slice(0, 100);
+    const rm = matches.get(room); if (rm && !rm.players.has(u)) return sendJson(res, 403, { error: 'Not in that match' });
+    const ticket = crypto.randomBytes(24).toString('hex');
+    sseTickets.set(ticket, { username: u, room, exp: Date.now() + 60000 });
+    for (const [t, v] of sseTickets) if (v.exp < Date.now()) sseTickets.delete(t);
+    return sendJson(res, 200, { ticket, room, username: u, expiresInMs: 60000 });
+  }
+  if (p === '/api/voice/ice' && req.method === 'POST') { // v4.9 TURN env config
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    const turnUrls = String(process.env.TURN_URLS || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (turnUrls.length && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL && turnUrls.every(x=>/^turns?:/.test(x)))
+      iceServers.push({ urls: turnUrls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+    return sendJson(res, 200, { ok: true, iceServers, turnConfigured: !!(turnUrls.length && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL && turnUrls.every(x=>/^turns?:/.test(x))) });
+  }
+  if (p === '/api/voice/join' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const room = String(body.room || '').slice(0, 100);
+    if (!room) return sendJson(res, 400, { error: 'Voice room required' });
+    const peers = Array.isArray(body.peers) ? body.peers.map(x => String(x).slice(0, 24)) : [];
+    // Only party/friend peers who are not blocked may share the room.
+    const allowed = peers.filter(n => canVoice(u, n));
+    if (!voiceRooms.has(room)) voiceRooms.set(room, new Map());
+    const r = voiceRooms.get(room);
+    const isNew = !r.has(u);
+    r.set(u, { username: u, joinedAt: isNew ? Date.now() : r.get(u).joinedAt, lastSeen: Date.now() });
+    const members = voiceMembers(room).filter(n => n === u || canVoice(u, n));
+    if (isNew || body.announce === true) {
+      for (const n of new Set([...members, ...allowed]))
+        if (n !== u) broadcastUser(n, 'voice-join', { room, from: u, members });
+    }
+    return sendJson(res, 200, { ok: true, room, you: u, members, allowedPeers: allowed, serverNow: Date.now() });
+  }
+  if (p === '/api/voice/leave' && req.method === 'POST') {
+    const body = await readBody(req); const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first' });
+    const room = String(body.room || '').slice(0, 100);
+    const r = voiceRooms.get(room);
+    if (r && r.delete(u)) {
+      for (const other of r.keys())
+        broadcastUser(other, 'voice-leave', { room, from: u, reason: 'mic-off' });
+      if (r.size === 0) voiceRooms.delete(room);
+    } else if (!room) voiceLeaveAll(u, 'mic-off');
     return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/signal' && req.method === 'POST') { // WebRTC voice signaling relay (V2)
+    const body = await readBody(req, 65536);
+    if (body.__bodyTooLarge) return sendJson(res, 413, { error: 'Signal too large', delivered: 0 });
+    const u = authUser(req, body);
+    if (!u) return sendJson(res, 401, { error: 'Login first', delivered: 0 });
+    const to = String(body.to || '').slice(0, 24);
+    const kind = String(body.kind || '');
+    if (!['offer', 'answer', 'ice', 'bye'].includes(kind))
+      return sendJson(res, 400, { error: 'Unknown signal kind', delivered: 0 });
+    let dataSize = 0; try { dataSize = JSON.stringify(body.data || null).length; } catch {}
+    if (dataSize > 32768) return sendJson(res, 413, { error: 'Signal data too large', delivered: 0 });
+    const nowMs = Date.now();
+    const hits = (signalRate.get(u) || []).filter(t => nowMs - t < 60000);
+    if (hits.length >= 240) { signalRate.set(u, hits);
+      return sendJson(res, 429, { error: 'Too many voice signals — slow down', delivered: 0 }); }
+    hits.push(nowMs); signalRate.set(u, hits);
+    const target = findAccount(to);
+    if (!target) return sendJson(res, 404, { error: 'No such player', delivered: 0 });
+    if (!canVoice(u, target.username))
+      return sendJson(res, 403, { error: 'Voice is party/friends only and blocked players cannot connect', delivered: 0 });
+    const room = String(body.room || '').slice(0, 100);
+    if (kind !== 'bye') { // both sides must be in the voice room (mic on)
+      const members = voiceMembers(room);
+      if (!members.includes(u) || !members.includes(target.username))
+        return sendJson(res, 200, { ok: false, delivered: 0, reason: 'peer-not-in-voice-room',
+          members });
+    }
+    // `from` is derived from the session — body.from is never trusted.
+    const msg = `event: signal\ndata: ${JSON.stringify({ from: u, to: target.username, room, kind, data: body.data })}\n\n`;
+    let delivered = 0;
+    for (const c of clients) if (c.username === target.username) { c.res.write(msg); delivered++; }
+    return sendJson(res, 200, { ok: delivered > 0, delivered });
   }
   if (p === '/api/report' && req.method === 'POST') {
     const body = await readBody(req); const u = authUser(req, body);
@@ -892,22 +1289,43 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/appeal' && req.method === 'POST') {
     const body = await readBody(req);
-    moderation.appeals.unshift({ id: 'A' + Date.now(), username: String(body.username || ''), text: String(body.text || '').slice(0, 500), at: Date.now(), status: 'pending', notes: [] });
-    save(MOD_FILE, moderation);
+    const apAcct = findAccount(String(body.username || ''));
+    if (!apAcct || !isCurrentlyBanned(ensureAccount(apAcct))) return sendJson(res, 400, { error: 'Appeals are for banned accounts only' });
+    if (moderation.appeals.some(x => x.username === apAcct.username && x.status === 'pending'))
+      return sendJson(res, 409, { error: 'You already have a pending appeal' });
+    const lastDenied = moderation.appeals.find(x => x.username === apAcct.username && x.status === 'denied');
+    if (lastDenied && Date.now() - (lastDenied.decidedAt || lastDenied.at) < 86400000)
+      return sendJson(res, 429, { error: 'Appeal denied recently — wait 24 hours before re-appealing' });
+    moderation.appeals.unshift({ id: 'A' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'), username: apAcct.username, text: String(body.text || '').slice(0, 500), at: Date.now(), status: 'pending', notes: [] });
+    moderation.appeals = moderation.appeals.slice(0, 1000);
+    save(MOD_FILE, moderation); audit(apAcct.username, 'appeal-submit', apAcct.username, '');
     return sendJson(res, 200, { ok: true });
   }
 
   // ---- SSE live stream ----
   if (p === '/api/events') {
-    const room = url.searchParams.get('room') || 'LOBBY';
-    const playerId = url.searchParams.get('playerId');
-    const username = url.searchParams.get('username') || '';
+    // v4.9.1 V2: SSE requires a single-use ticket from
+    // POST /api/events/ticket; username is derived from it, never
+    // from the query string. Clients reconnect with a fresh ticket.
+    const ticketRec = sseTickets.get(url.searchParams.get('ticket') || '');
+    if (!ticketRec || ticketRec.exp < Date.now()) {
+      if (ticketRec) sseTickets.delete(url.searchParams.get('ticket'));
+      return sendJson(res, 401, { error: 'Events ticket required — sign in and reconnect' });
+    }
+    sseTickets.delete(url.searchParams.get('ticket'));
+    const room = ticketRec.room;
+    const username = ticketRec.username;
+    let playerId = url.searchParams.get('playerId');
+    const rp = roomPlayers.get(room);
+    if (!playerId || !rp || !rp.has(playerId) || rp.get(playerId).username !== username)
+      playerId = null; // cannot claim another player's room slot
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     const client = { res, room, playerId, username }; clients.add(client);
     res.write(`event: state\ndata: ${JSON.stringify(roomState(room))}\n\n`);
     res.write(`event: presence\ndata: ${JSON.stringify({ online: presenceList() })}\n\n`);
     if (parties.has(room)) res.write(`event: party\ndata: ${JSON.stringify(partyState(room))}\n\n`);
     if (matches.has(room)) res.write(`event: match\ndata: ${JSON.stringify(matchSnapshot(matches.get(room)))}\n\n`);
+    res.write(`event: voice-members\ndata: ${JSON.stringify({ room, members: voiceMembers(room) })}\n\n`);
     const ping = setInterval(() => res.write(': ping\n\n'), 20000);
     req.on('close', () => { clearInterval(ping); clients.delete(client);
       const r = roomPlayers.get(room);
@@ -941,7 +1359,9 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { adminToken: token, admin: { ...admin, permissions: permissionsFor(admin.role) } });
   }
   if (p.startsWith('/api/admin/')) {
-    const body = req.method === 'POST' ? await readBody(req) : {};
+    const body = req.method === 'POST'
+      ? await readBody(req, p === '/api/admin/backup/import' ? 9000000 : 262144) : {};
+    if (body.__bodyTooLarge) return sendJson(res, 413, { error: 'Request body too large' });
     const admin = authAdmin(req, body);
     if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
     const adminAccount = a => ({ ...publicAccount(ensureAccount(a)), createdAt:a.createdAt, lastLogin:a.lastLogin||null,
@@ -956,43 +1376,54 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res,404,{error:'No account'}); }
     if (p === '/api/admin/backup/export' && req.method === 'POST') {
       if (!can(admin,'backupExport')) return sendJson(res, 403, { error: 'Only Owner/Admin can export a backup' });
-      audit(admin.name, 'backup-export', 'server', Object.keys(accounts).length + ' player accounts');
-      return sendJson(res, 200, { backup: { kind: 'circle-royale-backup', version: 1,
+      // P7: HQ auto-save exports every minute — auditing each one would
+      // flood the 500-entry audit log and push real events out.
+      if (body.autosave !== true)
+        audit(admin.name, 'backup-export', 'server', Object.keys(accounts).length + ' player accounts');
+      return sendJson(res, 200, { backup: { kind: 'circle-royale-backup', version: 2,
+        gameVersion: GAME_VERSION,
         exportedAt: Date.now(), exportedBy: admin.name,
-        accounts, moderation, staff } });
+        accounts, moderation, staff, serverStartedAt: SERVER_STARTED_AT } });
     }
     if (p === '/api/admin/backup/import' && req.method === 'POST') {
-      if (!can(admin,'backupImport')) return sendJson(res, 403, { error: 'Only the Owner can import a backup' });
+      if (!can(admin,'backupImport')) return sendJson(res, 403, { error: 'Only Owner/Admin can import a backup' });
+      if (admin.role === 'Admin' && body.merge !== true) return sendJson(res, 403, { error: 'Admin auto-restore is merge-only; full replace is Owner-only' });
       const bk = body.backup;
       if (!bk || bk.kind !== 'circle-royale-backup' || !bk.accounts || typeof bk.accounts !== 'object' || Array.isArray(bk.accounts))
         return sendJson(res, 400, { error: 'That is not a CIRCLE ROYALE backup file' });
-      if (JSON.stringify(bk).length > 8000000) return sendJson(res, 400, { error: 'Backup file too large' });
+      if (JSON.stringify(bk).length > 8000000) return sendJson(res, 413, { error: 'Backup file too large' });
       const clean = {};
       for (const [k, a] of Object.entries(bk.accounts)) {
         if (!a || typeof a.username !== 'string' || !a.salt || !a.pinHash) continue;
-        clean[k.toLowerCase()] = ensureAccount(a);
+        clean[a.username.toLowerCase()] = ensureAccount(a);
       }
-      // merge=true (HQ auto-restore after a free-host restart): fill in
-      // everything the wipe lost, but never overwrite accounts/reports/
-      // staff created on the new server instance since the restart.
       const merge = body.merge === true;
-      let restored = 0, kept = 0;
+      // P4: an empty full-replace would wipe every account — refuse
+      // unless the Owner explicitly confirms the wipe.
+      if (!merge && Object.keys(clean).length === 0 && body.confirmWipe !== true)
+        return sendJson(res, 409, { error: 'That backup has 0 player accounts. Importing it as a full replace would wipe the server. Re-send with confirmWipe only if you really mean to wipe.',
+          needsConfirmWipe: true, currentPlayers: Object.keys(accounts).length });
+      let restored = 0, kept = 0, mergedCount = 0;
       if (merge) {
+        // P2 field-level merge: nobody's progress, friends, history or
+        // ban state is lost just because both copies have the account.
         for (const [k, a] of Object.entries(clean)) {
-          if (accounts[k]) { kept++; continue; }
-          accounts[k] = a; restored++;
+          if (accounts[k]) { accounts[k] = mergeAccountRecords(accounts[k], a); kept++; mergedCount++; }
+          else { accounts[k] = a; restored++; }
         }
-        const bm = bk.moderation || {};
-        const dedupe = (cur, old, key) => {
-          const seen = new Set((cur || []).map(key));
-          return [...(cur || []), ...(old || []).filter(x => !seen.has(key(x)))];
-        };
-        moderation.reports = dedupe(moderation.reports, bm.reports, r => r.id || (r.at + ':' + r.by + ':' + r.target)).slice(0, 1000);
-        moderation.appeals = dedupe(moderation.appeals, bm.appeals, a => a.id || (a.at + ':' + a.username));
-        moderation.audit = dedupe(moderation.audit, bm.audit, a => JSON.stringify(a)).slice(-500);
-        moderation.botAccounts = { ...(bm.botAccounts || {}), ...(moderation.botAccounts || {}) };
+        const bm = (bk.moderation && typeof bk.moderation === 'object' && !Array.isArray(bk.moderation)) ? bk.moderation : {};
+        for (const kk of ['reports','appeals','audit']) if (bm[kk] && !Array.isArray(bm[kk])) bm[kk]=[];
+        if (bm.botAccounts && (typeof bm.botAccounts!=='object'||Array.isArray(bm.botAccounts))) bm.botAccounts={};
+        moderation.reports = mergeReports(moderation.reports, bm.reports).slice(0, 1000);
+        moderation.appeals = mergeAppeals(moderation.appeals, bm.appeals).slice(0, 1000);
+        moderation.audit = mergeAudit(moderation.audit, bm.audit).slice(0, 500);
+        moderation.botAccounts = mergeBotAccounts(moderation.botAccounts, bm.botAccounts);
         if (bk.staff && typeof bk.staff === 'object' && !Array.isArray(bk.staff))
-          for (const [k, v] of Object.entries(bk.staff)) if (!staff[k]) staff[k] = v;
+          for (const [k, v] of Object.entries(bk.staff)) {
+            if (!staff[k]) staff[k] = v;
+            else { staff[k].disabled = !!(staff[k].disabled || v.disabled);
+              staff[k].lastLogin = Math.max(staff[k].lastLogin || 0, v.lastLogin || 0) || null; }
+          }
       } else {
         accounts = clean; restored = Object.keys(clean).length;
         if (bk.moderation && Array.isArray(bk.moderation.reports)) moderation = bk.moderation;
@@ -1000,10 +1431,11 @@ const server = http.createServer(async (req, res) => {
         sessions.clear(); // full replace: everyone signs in again against restored accounts
       }
       if (!moderation.botAccounts) moderation.botAccounts = {};
+      for (const k of ['reports', 'appeals', 'audit']) if (!Array.isArray(moderation[k])) moderation[k] = [];
       const okSave = save(ACCOUNTS_FILE, accounts) && save(MOD_FILE, moderation) && save(STAFF_FILE, staff);
       audit(admin.name, merge ? 'backup-auto-restore' : 'backup-import', 'server',
-        restored + ' player accounts restored' + (kept ? ', ' + kept + ' newer kept' : ''));
-      return sendJson(res, okSave ? 200 : 500, { ok: okSave, merge, restored, kept, counts: accountCounts(),
+        restored + ' player accounts restored' + (kept ? ', ' + kept + ' merged/kept' : ''));
+      return sendJson(res, okSave ? 200 : 500, { ok: okSave, merge, restored, kept, merged: mergedCount, counts: accountCounts(),
         error: okSave ? undefined : 'Restored in memory but saving to disk failed' });
     }
     if (p === '/api/admin/overview') { pruneStaleMatches(Date.now());
@@ -1090,7 +1522,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, account: botAccountView(body.username) }); }
       if (!a) return sendJson(res, 404, { error: 'No account' });
       a.banned = !!body.banned; a.permanent=!!body.banned; a.banUntil=0; a.banReason = body.banned ? (body.reason || 'Banned by Admin HQ') : null;
-      pushHistory(a,{type:body.banned?'ban':'unban',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts); audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
+      pushHistory(a,{type:body.banned?'ban':'unban',by:admin.name,reason:body.reason||''}); save(ACCOUNTS_FILE, accounts);
+      if (body.banned) { for (const [t,name] of sessions) if (name===a.username) sessions.delete(t); presence.delete(a.username); removeFromMatch(a.username,'Banned by Admin HQ'); } audit(admin.name, body.banned ? 'ban' : 'unban', a.username, body.reason || '');
       return sendJson(res, 200, { ok: true, account: publicAccount(a) });
     }
     if (p === '/api/admin/warn' && req.method === 'POST') {
@@ -1112,7 +1545,9 @@ const server = http.createServer(async (req, res) => {
       if (r.status && r.status !== 'open') return sendJson(res, 409, { error:'Report already '+r.status+' by '+(r.resolvedBy||'Moderation'), report:r });
       const status = body.status === 'confirmed' ? 'confirmed' : 'dismissed';
       // Optional explicit action from HQ buttons; default = rules below.
-      const wanted = ['auto','warn','ban','none'].includes(body.action) ? body.action : 'auto';
+      let wanted = ['auto','warn','ban','none'].includes(body.action) ? body.action : 'auto';
+      if (["Marke'",'Teammate'].includes(r.target) && admin.role !== 'Owner') wanted = 'none';
+      if (!can(admin,'ban') && wanted === 'ban') wanted = 'warn';
       let actionText = '';
       const targetM = moderationRecordFor(r.target);
       const reporterM = r.reporterGuest ? null : moderationRecordFor(r.by);
@@ -1121,9 +1556,9 @@ const server = http.createServer(async (req, res) => {
         if (targetM && wanted !== 'none') {
           const rec=targetM.rec; ensureReportStats(rec);
           const instant = INSTANT_BAN_REASONS.includes(r.reason);
-          if (wanted === 'warn' || (wanted==='auto' && !instant && (rec.warnings||0) < 1)) {
+          if (wanted === 'warn' || !can(admin,'ban') || (wanted==='auto' && !instant && (rec.warnings||0) < 1)) {
             rec.warnings=(rec.warnings||0)+1; actionText='WARNING issued to '+r.target;
-          } else if (wanted === 'ban' || wanted === 'auto') {
+          } else if ((wanted === 'ban' || wanted === 'auto') && can(admin,'ban')) {
             rec.bans=(rec.bans||0)+1;
             if (instant && rec.bans>=2) { rec.permanent=true; rec.banned=true; rec.banUntil=0; actionText='PERMANENT BAN for '+r.target+' (repeat '+r.reason+')'; }
             else { const days = instant ? 30 : [1,7,30][Math.min(rec.bans-1,2)];
@@ -1142,7 +1577,7 @@ const server = http.createServer(async (req, res) => {
         if (reporterM) { const rec=reporterM.rec, rs=ensureReportStats(rec); decayFalseStrikes(rec);
           rs.dismissed++; rs.falseStrikes++; rs.lastFalseAt=Date.now();
           const strikes=rs.falseStrikes;
-          if (strikes>=5 && rs.falseWarned) { rs.falseBans++; const days=[3,7,30][Math.min(rs.falseBans-1,2)];
+          if (strikes>=5 && rs.falseWarned && can(admin,'ban') && !["Marke'",'Teammate'].includes(r.by)) { rs.falseBans++; const days=[3,7,30][Math.min(rs.falseBans-1,2)];
             rec.bans=(rec.bans||0)+1; rec.banned=true; rec.permanent=false; rec.banUntil=Date.now()+days*86400000; rec.banReason='False Reporting';
             rs.falseStrikes=0; rs.falseWarned=false;
             actionText='Dismissed — reporter '+r.by+' BANNED '+days+' days for false reporting ('+strikes+' dismissed)';
@@ -1171,6 +1606,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/admin/appeal/decide' && req.method === 'POST') {
       if (!can(admin,'appealDecide')) return sendJson(res, 403, { error: admin.role + ' cannot decide appeals — Owner/Admin only' });
       const ap = moderation.appeals.find(x => x.id === body.id); if (!ap) return sendJson(res, 404, { error: 'No appeal' });
+      if (ap.status && ap.status !== 'pending') return sendJson(res, 409, { error: 'Appeal already ' + ap.status, appeal: ap });
       const a = findAccount(ap.username);
       if (body.approve) {
         ap.status = 'approved';
@@ -1179,7 +1615,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         ap.status = 'denied'; audit(admin.name, 'appeal-denied', ap.username, body.reason || 'Stays banned');
       }
-      ap.decidedBy = admin.name; save(MOD_FILE, moderation);
+      ap.decidedBy = admin.name; ap.decidedAt = Date.now(); ap.decideReason = String(body.reason || '').slice(0,300); save(MOD_FILE, moderation);
       return sendJson(res, 200, { ok: true, appeal: ap, account: a ? publicAccount(a) : null });
     }
   }

@@ -13,9 +13,10 @@ async function api(p, body, token) {
     body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => ({})) };
 }
-function sse(room, playerId, username, events) {
+async function sse(room, playerId, username, events, token) {
   const ctrl = new AbortController();
-  fetch(`${BASE}/api/events?room=${room}&playerId=${playerId}&username=${username}`, { signal: ctrl.signal })
+  const tk = await api('/api/events/ticket', { room }, token);
+  fetch(`${BASE}/api/events?ticket=${tk.body.ticket}&playerId=${playerId}`, { signal: ctrl.signal })
     .then(async r => { const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       while (true) { const { done, value } = await reader.read(); if (done) break;
         buf += dec.decode(value); let i;
@@ -57,15 +58,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const pres = await api('/api/presence');
     check('presence shows both', pres.body.online.length >= 2);
 
-    const evB = []; const ctrlB = sse('LOBBY', jb.body.playerId, 'TeammateTest', evB);
+    const evB = []; const ctrlB = await sse('LOBBY', jb.body.playerId, 'TeammateTest', evB, b.body.token);
     await sleep(300);
     await api('/api/move', { room: 'LOBBY', playerId: ja.body.playerId, x: 500, y: 200, angle: 0 }, a.body.token);
     await api('/api/chat', { room: 'LOBBY', text: 'hello real lobby' }, a.body.token);
-    await api('/api/signal', { room: 'LOBBY', from: ja.body.playerId, to: jb.body.playerId, kind: 'offer', data: { sdp: 'test' } }, a.body.token);
+    // v4.9.0 voice: friends + explicit voice-room join, then signal
+    await api('/api/friends/request', { username: 'TeammateTest' }, a.body.token);
+    await api('/api/friends/accept', { username: 'MarkeTest' }, b.body.token);
+    const vroom = 'TEAM-MarkeTest-TeammateTest';
+    await api('/api/voice/join', { room: vroom, peers: ['TeammateTest'] }, a.body.token);
+    await api('/api/voice/join', { room: vroom, peers: ['MarkeTest'] }, b.body.token);
+    const sig = await api('/api/signal', { room: vroom, from: 'SPOOFED', to: 'TeammateTest', kind: 'offer', data: { sdp: 'test' } }, a.body.token);
+    check('signal delivered count = 1', sig.body.delivered === 1);
     await sleep(500);
     check('B saw A move', evB.some(e => e.ev === 'state' && e.data.players.some(p => p.username === 'MarkeTest' && p.x === 500)));
     check('B saw A chat', evB.some(e => e.ev === 'chat' && e.data.text === 'hello real lobby'));
-    check('B got voice signal', evB.some(e => e.ev === 'signal' && e.data.kind === 'offer'));
+    check('B got voice signal, from derived server-side', evB.some(e => e.ev === 'signal' && e.data.kind === 'offer' && e.data.from === 'MarkeTest'));
     ctrlB.abort();
 
     const party = await api('/api/party/create', {}, a.body.token);
@@ -80,16 +88,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('friend search real+Teammate, no bots', search.results.some(x=>x.username==='Teammate'&&x.isTeammate) && !search.results.some(x=>x.username==='CopperCat'));
     const searchBot = await fetch(BASE + '/api/friends/search?q=CopperCat', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
     check('bot name not searchable', searchBot.results.length === 0);
-    await api('/api/friends/request', { username: 'TeammateTest' }, a.body.token);
     const bFriends = await fetch(BASE + '/api/friends', { headers: { Authorization: 'Bearer ' + b.body.token } }).then(r=>r.json());
-    check('request arrives server-side', bFriends.incoming.some(x=>x.username==='MarkeTest'));
-    await api('/api/friends/accept', { username: 'MarkeTest' }, b.body.token);
+    check('friendship server-side (accepted for voice test above)', bFriends.friends.some(x=>x.username==='MarkeTest'));
     const aFriends = await fetch(BASE + '/api/friends', { headers: { Authorization: 'Bearer ' + a.body.token } }).then(r=>r.json());
     check('accept = friends both ways, online status', aFriends.friends.some(x=>x.username==='TeammateTest'&&x.online));
     const teammateAdd = await api('/api/friends/request', { username: 'Teammate' }, a.body.token);
     check('Teammate added by request only', teammateAdd.body.accepted === true);
     await api('/api/report', { target: 'TeammateTest', reason: 'Other', note:'test report', context:'match', evidence: { note: 'evidence-test', stats:{elims:2,accuracy:50,headshotPct:10,damage:100}, events:['x'] } }, a.body.token);
-    await api('/api/appeal', { username: 'TeammateTest', text: 'please unban test' });
 
     const badAdmin = await api('/api/admin/login', { role: 'Owner', pin: '0000', adminKey: 'test-key' });
     check('bad admin PIN rejected', badAdmin.status === 401);
@@ -103,13 +108,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('health player/bot/total counts', health.body.accounts === 3 && health.body.playerAccounts === 3 && health.body.botAccounts === 50 && health.body.totalAccounts === 53);
     const botNameReg = await api('/api/register', { username: 'EmberFox', pin: '1234' });
     check('bot username reserved (taken)', botNameReg.status === 409 && botNameReg.body.error === 'Username taken.');
-    check('HQ auto report+appeal', ov.body.reports.length === 1 && ov.body.appeals.length === 1);
+    check('HQ auto report', ov.body.reports.length === 1);
     check('HQ profile detail+evidence', ov.body.accounts[0].friendsList !== undefined && ov.body.accounts[0].history !== undefined && ov.body.reports[0].evidence.note === 'evidence-test' && ov.body.matches !== undefined);
 
     await api('/api/admin/ban', { username: 'TeammateTest', banned: true, reason: 'test ban' }, adm.body.adminToken);
     const bannedLogin = await api('/api/login', { username: 'TeammateTest', pin: '5678' });
     check('banned cannot login', bannedLogin.status === 403);
-    const apId = ov.body.appeals[0].id;
+    await api('/api/appeal', { username: 'TeammateTest', text: 'please unban test' });
+    const ovA = await api('/api/admin/overview', null, adm.body.adminToken);
+    check('HQ auto appeal', ovA.body.appeals.length === 1);
+    const apId = ovA.body.appeals[0].id;
     await api('/api/admin/appeal/note', { id: apId, text: 'Teammate: looks fine' }, adm.body.adminToken);
     const decide = await api('/api/admin/appeal/decide', { id: apId, approve: true }, adm.body.adminToken);
     check('appeal approve unban+gift', decide.body.account.banned === false && /Second Chance Wings/.test(decide.body.account.gift) && decide.body.account.xp === 500);

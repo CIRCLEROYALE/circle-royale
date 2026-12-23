@@ -1,7 +1,10 @@
-# CIRCLE ROYALE — Hosting Guide (Step 3 PREP — not published yet)
+# CIRCLE ROYALE — Hosting Guide (Version 1.0)
 
-**Status: prepared, NOT deployed.** Nothing here goes live until Marke'
-says "publish it". This file is the exact click-by-click for that day.
+**Status: live on Render free tier** at https://circle-royale.onrender.com.
+Version 1.0 updates go live by the GitHub push in LAUNCH-1.0.md.
+Free-tier accounts reset on restart — Admin HQ autosave (keep HQ open
+as Owner/Admin regularly + download backups) is the persistence plan;
+no paid storage.
 
 ## What hosting does
 Right now the server runs on Marke's PC (`node server.js`,
@@ -20,7 +23,7 @@ allow mic on localhost or https — that's why voice needs hosting).
 | **Railway** | Trial credit, then paid (~$5/mo) | No | Yes with a Volume | Needs payment method → **Mom's account/card, her yes first** |
 | **Fly.io** | Pay-as-you-go, tiny app ≈ a few $/mo | Can auto-stop | Yes with a Volume (config included) | Needs payment method → Mom; more technical (CLI) |
 
-**Teammate's call:** start on **Render free** to prove friends can join from
+**Call:** start on **Render free** to prove friends can join from
 their houses. When accounts need to be permanent, move to Railway or
 Render + persistent disk — that step needs Mom, because payment
 accounts must be hers (Marke' is under 18). Never put a card on a
@@ -33,6 +36,7 @@ them. Pick:
 - `OWNER_PIN` — Marke's Owner PIN, 4–8 digits, not 1111, not his
   birthday, not reused anywhere
 - `ADMIN_PIN` — Admin PIN, 4–8 digits, not 2222
+- `BURGER_LOOT_MS` — optional Burger loot window in ms (default 75000)
 - `ADMIN_KEY` — 16+ random characters (mash the keyboard)
 These go ONLY into the host's Environment settings page. Never into
 git, never into chat, never in a screenshot.
@@ -73,7 +77,7 @@ Config is ready (`fly.toml`, volume + HTTPS + health check).
 Needs Fly account + payment method (Mom) and their CLI:
 `fly launch --no-deploy`, `fly volumes create cr_data --size 1`,
 `fly secrets set OWNER_PIN=... ADMIN_PIN=... ADMIN_KEY=...`, `fly deploy`.
-Do this one with Teammate walking you through it live.
+Do this one step by step.
 
 ## GitHub steps (needed for Render/Railway)
 1. github.com → sign up / log in → **New repository** →
