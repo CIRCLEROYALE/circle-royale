@@ -307,7 +307,7 @@ function matchSnapshot(m) {
   const now = Date.now();
   return { matchId: m.id, mode: m.mode, phase: m.phase, serverNow: now,
     queueEndsAt: m.queueEndsAt, stagingEndsAt: m.stagingEndsAt, jetcarEndsAt: m.jetcarEndsAt,
-    playStartAt: m.playStartAt, total: m.total || MATCH_TOTAL, label: m.label || m.mode, realCount: m.players.size,
+    playStartAt: m.playStartAt, burgerLootEndsAt: m.mode==='burger'&&m.playStartAt?m.playStartAt+75000:0, total: m.total || MATCH_TOTAL, label: m.label || m.mode, realCount: m.players.size,
     botCount: m.botCount, botNames: m.botNames, lootSeed: m.lootSeed, busAngle: m.busAngle,
     circle: circleAt(m, now), winner: m.winner,
     players: [...m.players.values()].map(matchPlayer) };
@@ -419,7 +419,7 @@ setInterval(() => {
         const c = circleAt(m, now);
         for (const p of m.players.values()) {
           if (!p.alive || p.state === 'bus' || p.state === 'fall') continue;
-          if (m.mode !== 'horserace' && Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
+          if (m.mode !== 'horserace' && !(m.mode==='burger'&&now<m.playStartAt+75000) && Math.hypot(p.x - c.cur.x, p.z - c.cur.z) > c.cur.r)
             damageMatchPlayer(m, p, c.dps, null, 'Riftwall');
           if (p.knocked && now - (p.knockedAt || now) > 60000)
             elimPlayer(m, p, null, 'Bleed out');
@@ -768,6 +768,7 @@ const server = http.createServer(async (req, res) => {
     const m = matches.get(body.matchId); const shooter = m && m.players.get(u);
     if (!shooter) return sendJson(res, 404, { error: 'Not in match' });
     if (!shooter.alive || shooter.knocked) return sendJson(res, 200, { hit: false, reason: 'down' });
+    if (m.mode==='burger' && m.playStartAt && Date.now()<m.playStartAt+75000) return sendJson(res, 200, { hit: false, reason: 'loot' });
     const w = WEAPON_TABLE[body.weapon];
     if (!w) return sendJson(res, 400, { error: 'Unknown weapon' });
     const now = Date.now();
