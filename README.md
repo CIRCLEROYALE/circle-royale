@@ -1,9 +1,8 @@
-# CIRCLE ROYALE — Full Game Bundle
-- cpp/  Native C++17 + raylib game (Solo vs 49 bots). Build:
-  cmake -B build -S cpp && cmake --build build --config Release
-  Push cpp/ to GitHub: Actions auto-builds Windows .exe.
-- html/ CircleRoyale.html v4.16.0 — full-feature HTML build
-  (all modes, Horse Race, Burger City). Open in browser.
-- docs/ changelog, bug report, UE4 plan, unfinished, handoff prompt.
-Online: server lives in github.com/CIRCLEROYALE/circle-royale
-(Render). C++ online not wired yet — see docs/HANDOFF prompt.
+# CIRCLE ROYALE: LAST ONE STANDING
+Version: HTML v4.16.0 + native C++ (raylib)
+- public/game.html + game.html — HTML build v4.16.0 (all modes,
+  Horse Race, Burger City). Server (server.js) serves public/.
+- cpp/ — native C++17 game. GitHub Actions builds Windows .exe.
+- docs/ — changelog + handoff notes.
+DO NOT overwrite server.js / admin files with this bundle — copy
+game.html into public/, add cpp/ + .github/, keep your server.
