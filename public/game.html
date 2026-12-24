@@ -17264,7 +17264,7 @@ function submitAppeal(){
  auditLog("Ban appeal submitted",playerName()+" appealed their ban",
   text.slice(0,140),playerName());
  saveGame();renderAppealUI();SFX.powerup();
- if(location.protocol.indexOf("http")===0){try{fetch("/api/appeal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:playerName(),text:text})})}catch(e){}}
+ if(location.protocol.indexOf("http")===0){try{fetch("/api/appeal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:playerName(),text:text,pin:(prompt("Enter your account PIN to send the appeal (stops other people appealing for you):","")||"").trim()})})}catch(e){}}
  if(msg)msg.textContent="✓ Appeal submitted (PENDING). Moderation will review it.";
  toast("⚖ Appeal submitted — status: PENDING",4200);
  return true;
@@ -36759,5 +36759,265 @@ color:var(--cr-muted);background:rgba(11,18,32,.55);padding:3px 8px;border-radiu
    injured:true,axeSwings:true,horseRiding:"procedural"};
  }
 }catch(e){if(window.console)console.warn("[axe] skipped",e&&e.message)}})();
+</script>
+<script>
+/* ===== Version 1.0 PC FIX (Marke PC videos Dec 23 22:23) =====
+   FPS 12-18 on Intel UHD at medium, axe/gun barely visible,
+   snow ground washed out, patch notes overlapping columns,
+   minimap yellow. Fixes are a final layer, no systems removed. */
+(function(){try{
+ if(window.__crPcFix)return;window.__crPcFix={version:"1.0",pcFix:true};
+ /* ---- integrated GPU detection ---- */
+ var glName="";
+ try{var pc=document.createElement("canvas");
+  var px=pc.getContext("webgl2")||pc.getContext("webgl");
+  if(px){var de=px.getExtension("WEBGL_debug_renderer_info");
+   glName=de?String(px.getParameter(de.UNMASKED_RENDERER_WEBGL)):""}
+ }catch(e){}
+ var INTEGRATED=/intel|uhd|iris|vega|radeon\(tm\) graphics|apple m/i.test(glName)&&
+  !/nvidia|geforce|rtx|gtx|radeon rx/i.test(glName);
+ window.__crPcFix.gpu=glName;window.__crPcFix.integrated=INTEGRATED;
+ /* ---- FPS governor: hard pixel-ratio cap, steps down fast ---- */
+ var cap=INTEGRATED?.58:1,capStep=0;
+ var CAPS=[.58,.50,.43,.37];
+ function applyCap(){try{
+  if(typeof renderer==="undefined"||!renderer)return;
+  var want=Math.min(renderer.getPixelRatio(),cap);
+  if(Math.abs(want-renderer.getPixelRatio())>.01){
+   renderer.setPixelRatio(want);renderer.setSize(innerWidth,innerHeight)}
+ }catch(e){}}
+ if(typeof applyQuality==="function"){
+  var origAQ=applyQuality;
+  applyQuality=function(q,auto){
+   origAQ(q,auto);
+   try{
+    var applied=(typeof G!=="undefined"&&G.appliedQuality)||q;
+    if(INTEGRATED&&applied!=="high"){
+     /* PMREM env + soft shadows are the UHD killers at medium */
+     if(typeof scene!=="undefined"&&scene&&scene.environment){
+      if(!window.__crEnv)window.__crEnv=scene.environment;
+      scene.environment=null}
+     if(typeof sunLight!=="undefined"&&sunLight&&
+        sunLight.shadow.mapSize.x>512){
+      sunLight.shadow.mapSize.set(512,512);
+      if(sunLight.shadow.map){sunLight.shadow.map.dispose();
+       sunLight.shadow.map=null}}
+     if(typeof scene!=="undefined"&&scene&&scene.fog)
+      scene.fog.far=Math.min(scene.fog.far,1150);
+     if(typeof world!=="undefined"&&world&&world.tuftMesh&&world.tuftFull)
+      world.tuftMesh.count=Math.floor(world.tuftFull*.4);
+    }
+   }catch(e){}
+   applyCap();
+  };
+  try{applyQuality(typeof G!=="undefined"?G.quality:"auto",true)}catch(e){}
+ }
+ var ema=60,lastT=performance.now(),slowT=0,frameN=0;
+ (function gov(now){
+  requestAnimationFrame(gov);
+  var dt=Math.min(.25,(now-lastT)/1000);lastT=now;frameN++;
+  if(dt>0)ema=ema*.94+(1/dt)*.06;
+  var inMatch=typeof G!=="undefined"&&
+   ["play","bus","drop","spawn"].indexOf(G.state)>=0;
+  if(inMatch&&ema<30)slowT+=dt;else slowT=Math.max(0,slowT-dt*2);
+  if(slowT>.7&&capStep<CAPS.length-1){
+   capStep++;cap=CAPS[capStep];slowT=0;applyCap();
+   try{
+    if(typeof world!=="undefined"&&world){
+     if(world.snowSparkle)world.snowSparkle.visible=false;
+     if(world.tuftMesh&&world.tuftFull)
+      world.tuftMesh.count=Math.floor(world.tuftFull*.25);
+    }
+    if(typeof scene!=="undefined"&&scene&&scene.fog)
+     scene.fog.far=Math.min(scene.fog.far,950);
+   }catch(e){}
+  }
+  /* shadows refresh every 3rd frame while struggling */
+  try{if(inMatch&&ema<34&&typeof renderer!=="undefined"&&renderer&&
+      renderer.shadowMap.enabled){
+   renderer.shadowMap.autoUpdate=false;
+   if(frameN%3===0)renderer.shadowMap.needsUpdate=true;
+  }}catch(e){}
+  window.__crPcFix.fps=Math.round(ema);
+  window.__crPcFix.cap=cap;
+ })(performance.now());
+ /* tighter culling on integrated: props/buildings hide sooner */
+ if(typeof cullWorld==="function"){
+  var origCull=cullWorld;
+  cullWorld=function(focus){
+   origCull(focus);
+   if(!INTEGRATED||!focus||typeof world==="undefined"||!world)return;
+   try{
+    var far=typeof G!=="undefined"&&
+     ["bus","drop","spawn"].indexOf(G.state)>=0;
+    if(far)return;
+    (world.propGroups||[]).forEach(function(pg){
+     if(pg&&pg.group&&dist2(pg.x,pg.z,focus.x,focus.z)>240*240)
+      pg.group.visible=false});
+    (world.buildings||[]).forEach(function(b){
+     if(b&&b.group&&dist2(b.x,b.z,focus.x,focus.z)>430*430)
+      b.group.visible=false});
+    (world.houses||[]).forEach(function(h){
+     if(h&&h.group&&dist2(h.x,h.z,focus.x,focus.z)>430*430)
+      h.group.visible=false});
+   }catch(e){}
+  };
+ }
+ /* ---- weapon visibility: bigger prop, pushed out from body ---- */
+ try{
+  if(window.RigSpec&&RigSpec.weapons){
+   Object.keys(RigSpec.weapons).forEach(function(k){
+    var w=RigSpec.weapons[k];
+    w.scale=Math.min(1.12,w.scale*1.34)});
+  }
+  if(window.RigSpec&&RigSpec.states){
+   Object.keys(RigSpec.states).forEach(function(k){
+    if(k==="sling")return;
+    var p=RigSpec.states[k].pos;
+    p[0]-=.05;p[1]-=.02;p[2]+=.12});
+  }
+ }catch(e){}
+ function dressHolder(ch,kind){
+  try{
+   if(!ch||!ch.gunHolder)return;
+   if(kind==="striketool"){
+    ch.gunHolder.scale.setScalar(1.08);
+    var gm=ch.gunHolder.children[0];
+    if(gm){gm.scale.setScalar(1.18);
+     gm.rotation.set(.35,0,-.55);
+     gm.position.set(-.07,-.04,.09)}
+   }else if(kind&&kind.indexOf("item:")===0){
+    ch.gunHolder.scale.setScalar(1.02);
+   }
+  }catch(e){}
+ }
+ if(typeof setCharGun==="function"){
+  var origSet2=setCharGun;
+  var wrapped2=function(ch,kind,color){
+   origSet2(ch,kind,color);dressHolder(ch,kind)};
+  window.setCharGun=wrapped2;
+  try{setCharGun=wrapped2}catch(e){}
+ }
+ /* axe GLB swaps in async after equip: re-dress holders for a while */
+ var dressTries=0;
+ var dressTimer=setInterval(function(){
+  dressTries++;
+  try{if(typeof scene!=="undefined"&&scene)scene.traverse(function(o){
+   if(o.name==="crAxeProcedural"&&o.parent){
+    o.parent.scale.setScalar(1.08);
+    o.scale.setScalar(1.18);o.rotation.set(.35,0,-.55);
+    o.position.set(-.07,-.04,.09)}
+  })}catch(e){}
+  if(dressTries>40)clearInterval(dressTimer);
+ },500);
+ /* ---- ground contrast: darken + cool the snow vertex colours ---- */
+ var groundDone={};
+ var groundTimer=setInterval(function(){
+  try{
+   if(typeof scene==="undefined"||!scene)return;
+   scene.traverse(function(o){
+    if(!o.isMesh||!o.geometry||!o.material||!o.material.vertexColors)return;
+    var col=o.geometry.attributes&&o.geometry.attributes.color;
+    var pos=o.geometry.attributes&&o.geometry.attributes.position;
+    if(!col||!pos||pos.count<20000||groundDone[o.uuid])return;
+    groundDone[o.uuid]=1;
+    for(var i=0;i<col.count;i++){
+     var r=col.getX(i),g=col.getY(i),b=col.getZ(i);
+     r=.52+(r-.52)*1.14;g=.54+(g-.54)*1.12;b=.58+(b-.58)*1.08;
+     col.setXYZ(i,
+      Math.max(0,Math.min(1,r*.80)),
+      Math.max(0,Math.min(1,g*.86)),
+      Math.max(0,Math.min(1,b*.96)));
+    }
+    col.needsUpdate=true;
+    if(o.material.color)o.material.color.setHex(0xe6edf5);
+   });
+  }catch(e){}
+ },1200);
+ setTimeout(function(){clearInterval(groundTimer)},60000);
+ /* exposure cap so snow stops blowing out */
+ if(typeof updateDayNight==="function"){
+  var origDN=updateDayNight;
+  updateDayNight=function(dt){
+   origDN(dt);
+   try{if(typeof renderer!=="undefined"&&renderer)
+    renderer.toneMappingExposure=
+     Math.min(renderer.toneMappingExposure,1.04)}catch(e){}
+  };
+ }
+ /* ---- minimap: cool/darken the painted island (was yellow) ---- */
+ if(typeof paintIslandMap==="function"){
+  var origPaint=paintIslandMap;
+  paintIslandMap=function(){
+   var cv=origPaint();
+   try{
+    var g=cv.getContext("2d");
+    var img=g.getImageData(0,0,cv.width,cv.height),d=img.data;
+    for(var i=0;i<d.length;i+=4){
+     var r=d[i],gg=d[i+1],b=d[i+2];
+     /* warm cream/yellow land -> cooler snow/grass, keep ocean */
+     if(r>150&&r>b+18){d[i]=r*.84;d[i+1]=gg*.92;d[i+2]=Math.min(255,b*1.06+8)}
+     else{d[i]=r*.94;d[i+1]=gg*.97}
+    }
+    g.putImageData(img,0,0);
+   }catch(e){}
+   return cv;
+  };
+  try{mapPaintCache=null;mapPaintWorld=null}catch(e){}
+ }
+ /* ---- patch notes: ONE column, clean Version 1.0 head, scroll ---- */
+ try{
+  var st=document.createElement("style");
+  st.textContent=
+   "#newsPanel{align-items:center;justify-content:center}"+
+   "#newsPanel .crPatchScroll{display:flex;flex-direction:column;gap:14px;"+
+   "width:min(720px,96vw);max-height:90dvh;overflow-y:auto;overflow-x:hidden;"+
+   "padding:6px 4px 18px;scrollbar-width:thin}"+
+   "#newsPanel .crPatchScroll>*{flex:0 0 auto;width:100%;max-width:100%;"+
+   "box-sizing:border-box;overflow-wrap:break-word}"+
+   "#newsPanel .newsCard{background:linear-gradient(160deg,#232a52,#10162e);"+
+   "padding:20px 26px;border-radius:6px;box-shadow:0 14px 40px rgba(0,0,0,.5),"+
+   "inset 0 0 0 2px rgba(255,255,255,.14);color:#e3f2ff;text-align:left}"+
+   "#newsPanel .newsCard h2{font-size:30px;letter-spacing:2px;color:#ffc21c;"+
+   "margin:0 0 12px}"+
+   "#newsPanel .newsCard h3{font-size:19px;color:#ffc21c;margin:0 0 8px}"+
+   "#newsPanel .newsCard p,#newsPanel .newsCard li{font-family:Arial,sans-serif;"+
+   "font-weight:bold;font-size:15px;line-height:1.55;color:#e3f2ff}"+
+   "#newsPanel .newsCard ul{margin:8px 0 8px 20px}"+
+   "#newsPanel .card{max-width:100%;max-height:none;overflow:visible}"+
+   "#newsPanel .crPatchClose{position:sticky;top:0;z-index:3;text-align:right;"+
+   "padding:2px 0}";
+  document.head.appendChild(st);
+  var news=document.getElementById("newsPanel");
+  if(news&&!news.querySelector(".crPatchScroll")){
+   var scroll=document.createElement("div");
+   scroll.className="crPatchScroll";
+   var kids=Array.prototype.slice.call(news.children);
+   var card=news.querySelector(".card");
+   /* Version 1.0 card first, then history card, then older cards */
+   var v100=document.getElementById("patchV100");
+   var headCard=v100?v100.closest(".newsCard"):null;
+   var ordered=[];
+   if(headCard)ordered.push(headCard);
+   if(card&&ordered.indexOf(card)<0)ordered.push(card);
+   kids.forEach(function(k){if(ordered.indexOf(k)<0)ordered.push(k)});
+   /* history card head no longer claims an old version on top */
+   if(card){var ch2=card.querySelector("h2");
+    if(ch2&&/PATCH NOTES/.test(ch2.textContent))
+     ch2.textContent="PATCH HISTORY ⭕"}
+   ordered.forEach(function(k){scroll.appendChild(k)});
+   news.appendChild(scroll);
+   /* sticky close at top of the scroll column */
+   var closeBtn=scroll.querySelector('[data-close="newsPanel"]');
+   if(closeBtn){
+    var wrap=document.createElement("div");
+    wrap.className="crPatchClose";
+    wrap.appendChild(closeBtn);
+    scroll.insertBefore(wrap,scroll.firstChild);
+   }
+   window.__crPcFix.patchNotes="single-column";
+  }
+ }catch(e){if(window.console)console.warn("[pc-fix] patch notes",e&&e.message)}
+}catch(e){if(window.console)console.warn("[pc-fix] skipped",e&&e.message)}})();
 </script>
 </body></html>

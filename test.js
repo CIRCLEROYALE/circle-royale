@@ -114,7 +114,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await api('/api/admin/ban', { username: 'TeammateTest', banned: true, reason: 'test ban' }, adm.body.adminToken);
     const bannedLogin = await api('/api/login', { username: 'TeammateTest', pin: '5678' });
     check('banned cannot login', bannedLogin.status === 403);
-    await api('/api/appeal', { username: 'TeammateTest', text: 'please unban test' });
+    await api('/api/appeal', { username: 'TeammateTest', text: 'please unban test', pin: '5678' });
     const ovA = await api('/api/admin/overview', null, adm.body.adminToken);
     check('HQ auto appeal', ovA.body.appeals.length === 1);
     const apId = ovA.body.appeals[0].id;
@@ -163,8 +163,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       (await api('/api/admin/overview', null, empTok)).status === 401 &&
       (await api('/api/admin/login', { email: 'emp@test.com', code: mkEmp.body.code })).status === 401);
     const reset = await api('/api/admin/staff/reset', { id: empRec.id }, adm.body.adminToken);
-    check('owner resets code, old code dead, new code works',
+    check('owner resets code, reset keeps disabled, enable + new code works',
       reset.status === 200 && reset.body.code !== mkEmp.body.code &&
+      (await api('/api/admin/login', { email: 'emp@test.com', code: reset.body.code })).status === 401 &&
+      (await api('/api/admin/staff/disable', { id: empRec.id, disabled: false }, adm.body.adminToken)).status === 200 &&
       (await api('/api/admin/login', { email: 'emp@test.com', code: mkEmp.body.code })).status === 401 &&
       (await api('/api/admin/login', { email: 'emp@test.com', code: reset.body.code })).status === 200);
     await api('/api/admin/staff/delete', { id: empRec.id }, adm.body.adminToken);

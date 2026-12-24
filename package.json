@@ -5,7 +5,7 @@
  "name": "circle-royale-real",
  "scripts": {
   "start": "node server.js",
-  "test": "node test.js && node test-match.js && node test-restart.js && node test-v470.js && node test-client-v470.js && node test-v491.js && node test-v500.js && node test-v100.js && node test-mixamo-v10.js && node test-axe-injured.js"
+  "test": "node test.js && node test-match.js && node test-restart.js && node test-v470.js && node test-client-v470.js && node test-v491.js && node test-v500.js && node test-v100.js && node test-mixamo-v10.js && node test-axe-injured.js && node test-hq-fix.js && node test-pcfix.js"
  },
  "version": "1.0.0",
  "engines": {
