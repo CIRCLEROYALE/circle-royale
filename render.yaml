@@ -13,12 +13,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: OWNER_PIN
-        sync: false   # set in Render dashboard, never in git
-      - key: ADMIN_PIN
-        sync: false
-      - key: ADMIN_KEY
-        sync: false
+      # OWNER_PIN / ADMIN_PIN / ADMIN_KEY: set ONLY in Render dashboard
+      # Environment. Deliberately NOT listed here — blueprint sync can
+      # clear sync:false values and break HQ login.
       # Uncomment ONLY with a persistent disk mounted at /var/data:
       # - key: DATA_DIR
       #   value: /var/data

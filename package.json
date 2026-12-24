@@ -1,14 +1,14 @@
 {
-  "dependencies": {},
-  "description": "CIRCLE ROYALE Version 1.0 real game: accounts, lobby, party, chat, voice, Admin HQ, real match sync",
-  "main": "server.js",
-  "name": "circle-royale-real",
-  "scripts": {
-    "start": "node server.js",
-    "test": "node test.js && node test-match.js && node test-restart.js && node test-v470.js && node test-client-v470.js && node test-v491.js && node test-v500.js && node test-v100.js"
-  },
-  "version": "1.0.0",
-  "engines": {
-    "node": ">=18"
-  }
+ "dependencies": {},
+ "description": "CIRCLE ROYALE Version 1.0 real game: accounts, lobby, party, chat, voice, Admin HQ, real match sync",
+ "main": "server.js",
+ "name": "circle-royale-real",
+ "scripts": {
+  "start": "node server.js",
+  "test": "node test.js && node test-match.js && node test-restart.js && node test-v470.js && node test-client-v470.js && node test-v491.js && node test-v500.js && node test-v100.js && node test-mixamo-v10.js && node test-axe-injured.js"
+ },
+ "version": "1.0.0",
+ "engines": {
+  "node": ">=18"
+ }
 }

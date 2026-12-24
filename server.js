@@ -10,19 +10,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const PORT = process.env.PORT || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+const PORT = parseInt(process.env.PORT, 10) || 3000;
+const HOST = process.env.HOST || '::'; // dual-stack IPv6+IPv4 (Render port scan)
 const IS_PROD = process.env.NODE_ENV === 'production';
 // Secrets come from environment variables on the host (never commit them).
 // Local defaults exist ONLY for Marke's PC test; production refuses them.
-const ADMIN_KEY = process.env.ADMIN_KEY || 'change-me-admin-key';
-const OWNER_PIN = process.env.OWNER_PIN || '1111';   // Marke' — CHANGE before hosting
-const ADMIN_PIN = process.env.ADMIN_PIN || process.env['K'+'AI_PIN'] || '2222'; // legacy env fallback       // Admin — CHANGE before hosting
-if (IS_PROD && (ADMIN_KEY === 'change-me-admin-key' || OWNER_PIN === '1111' || ADMIN_PIN === '2222'
-  || ADMIN_KEY.length < 16 || !/^\d{4,8}$/.test(OWNER_PIN) || !/^\d{4,8}$/.test(ADMIN_PIN))) {
-  console.error('Refusing to start in production: set OWNER_PIN, ADMIN_PIN (4-8 digits, not defaults) and ADMIN_KEY (16+ chars) as environment variables on the host. See HOSTING.md.');
-  process.exit(1);
-}
+const ADMIN_KEY = String(process.env.ADMIN_KEY || 'change-me-admin-key').trim();
+const OWNER_PIN = String(process.env.OWNER_PIN || '1111').trim();
+const ADMIN_PIN = String(process.env.ADMIN_PIN || process.env['K'+'AI_PIN'] || '2222').trim();
+const SECRETS_OK = !(ADMIN_KEY === 'change-me-admin-key' || OWNER_PIN === '1111' || ADMIN_PIN === '2222'
+  || ADMIN_KEY.length < 16 || !/^\d{4,8}$/.test(OWNER_PIN) || !/^\d{4,8}$/.test(ADMIN_PIN));
+// Deploy fix: never exit before binding the port (Render health check then
+// times out for ~18 min with no clear reason). If production secrets are
+// missing/invalid (e.g. blueprint sync cleared them), start in LOCKED mode:
+// game + /health work, Admin HQ login is disabled until env vars are fixed.
+const ADMIN_LOCKED = IS_PROD && !SECRETS_OK;
+if (ADMIN_LOCKED) console.error('ADMIN LOCKED: set OWNER_PIN, ADMIN_PIN (4-8 digits, not defaults) and ADMIN_KEY (16+ chars) in Render Environment, then redeploy. Game is running; HQ login disabled.');
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC = path.join(__dirname, 'public');
 fs.mkdirSync(DATA, { recursive: true });
@@ -244,7 +247,7 @@ function authAdmin(req, body) {
     }
     return sess;
   }
-  if (req.headers['x-admin-key'] === ADMIN_KEY) return { role: 'Owner', name: "Marke' (key)" };
+  if (!ADMIN_LOCKED && req.headers['x-admin-key'] === ADMIN_KEY) return { role: 'Owner', name: "Marke' (key)" };
   return null;
 }
 function killStaffSessions(staffId){ for(const [t,sess] of adminSessions) if(sess.staffId===staffId) adminSessions.delete(t); }
@@ -562,7 +565,8 @@ function startStaging(m) {
   audit('SERVER', 'match-start', m.id, `${m.players.size} real + ${m.botCount} bots (${m.mode})`);
   broadcastMatch(m, 'matchPhase');
 }
-setInterval(() => {
+let _tickBusy=false;
+const _tick=setInterval(() => { if(_tickBusy) return; _tickBusy=true; try{
   const now = Date.now();
   pruneStaleMatches(now);
   for (const m of matches.values()) {
@@ -591,7 +595,8 @@ setInterval(() => {
     }
     if (m.players.size === 0) matches.delete(m.id);
   }
-}, 200);
+ }catch(e){console.error('tick error',e.message)} finally{_tickBusy=false}
+}, 200); _tick.unref();
 
 
 // ---- v4.9.1 P2 field-level merge (backup import / auto-restore) ----
@@ -708,7 +713,22 @@ function mergeBotAccounts(cur, old) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.url && (req.url.startsWith('/api/admin/') || req.url.startsWith('/health'))) {
+  // Health FIRST, before any parsing/work: Render deploy gate must answer
+  // in milliseconds even under load. Counts cached 1s, no fs calls here.
+  if (req.url === '/health' || req.url === '/api/health' || req.url.startsWith('/health?')) {
+    const nowMs = Date.now();
+    if (!server._healthCache || nowMs - server._healthCache.at > 1000) {
+      const counts = accountCounts();
+      server._healthCache = { at: nowMs, body: JSON.stringify({ ok: true, game: 'CIRCLE ROYALE', version: GAME_VERSION,
+        burgerLootMs: BURGER_LOOT_MS, adminCors: true, hqVersion: 'hq-html-2', friends: 'real-accounts-only',
+        startedAt: SERVER_STARTED_AT, uptimeSec: Math.round(process.uptime()),
+        accounts: counts.players, playerAccounts: counts.players, botAccounts: counts.bots,
+        totalAccounts: counts.total, online: counts.online, persistence: PERSISTENCE, adminLocked: ADMIN_LOCKED }) };
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    return res.end(server._healthCache.body);
+  }
+  if (req.url && req.url.startsWith('/api/admin/')) {
     res._adminCors = true;
     if (req.method === 'OPTIONS') {
       res.writeHead(204, { 'Access-Control-Allow-Origin': '*',
@@ -720,19 +740,6 @@ const server = http.createServer(async (req, res) => {
   }
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
-
-  // ---- health check for hosts (Render/Railway/Fly ping this) ----
-  if (p === '/health' || p === '/api/health') {
-    let dataOk = true;
-    try { fs.accessSync(DATA, fs.constants.W_OK); } catch { dataOk = false; }
-    const counts = accountCounts();
-    return sendJson(res, dataOk ? 200 : 503,
-      { ok: dataOk, game: 'CIRCLE ROYALE', version: GAME_VERSION, burgerLootMs: BURGER_LOOT_MS, adminCors: true, hqVersion: 'hq-html-2', friends: 'real-accounts-only',
-        startedAt: SERVER_STARTED_AT, uptimeSec: Math.round(process.uptime()),
-        accounts: counts.players, playerAccounts: counts.players,
-        botAccounts: counts.bots, totalAccounts: counts.total,
-        online: counts.online, persistence: PERSISTENCE });
-  }
 
   // ---- static pages: game at /, HQ /admin.html ----
   if (req.method === 'GET' && !p.startsWith('/api/')) {
@@ -1349,6 +1356,7 @@ const server = http.createServer(async (req, res) => {
       audit(rec.name + ' (' + rec.role + ')', 'staff-login', rec.email, '');
       return sendJson(res, 200, { adminToken: token, admin: { ...staffAdmin, permissions: permissionsFor(rec.role) } });
     }
+    if (ADMIN_LOCKED) return sendJson(res, 503, { error: 'Admin HQ locked: OWNER_PIN/ADMIN_PIN/ADMIN_KEY not set correctly in Render Environment' });
     if (body.adminKey !== ADMIN_KEY) return sendJson(res, 401, { error: 'Bad admin key' });
     let admin = null;
     if (body.role === 'Owner' && body.pin === OWNER_PIN) admin = { role: 'Owner', name: "Marke'" };
@@ -1623,6 +1631,8 @@ const server = http.createServer(async (req, res) => {
   sendJson(res, 404, { error: 'Not found' });
 });
 
+server.keepAliveTimeout = 65000; server.headersTimeout = 66000;
+server.on('error', e => console.error('SERVER ERROR', e.code, e.message));
 server.listen(PORT, HOST, () => {
   console.log(`CIRCLE ROYALE: http://localhost:${PORT} (host ${HOST}, ${IS_PROD ? 'production' : 'local'}, data ${DATA})`);
   console.log(`Game: http://localhost:${PORT}/game.html   Admin HQ: http://localhost:${PORT}/admin.html`);
