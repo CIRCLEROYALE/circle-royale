@@ -27,6 +27,7 @@ if(typeof renderer!=="undefined"&&renderer&&renderer.setPixelRatio){
  renderer.setPixelRatio=function(v){
   var f=floorRatio();
   if(v<f){v=f;api.stats.ratioClamps++}
+  if(Math.abs(v-renderer.getPixelRatio())<.005)return v;
   return origSPR(v);
  };
  try{renderer.setPixelRatio(Math.max(renderer.getPixelRatio(),floorRatio()))}catch(e){}
@@ -48,6 +49,37 @@ function sharpenTextures(){
  }catch(e){}
 }
 setTimeout(sharpenTextures,4000);setInterval(sharpenTextures,20000);
+/* ground detail map: terrain texture was stripped by art layers,
+   leaving flat vertex-color neon. Restore foot-scale detail. */
+function groundDetail(){
+ try{
+  if(typeof scene==="undefined"||typeof THREE==="undefined")return;
+  if(api._groundDone)return;
+  var terrain=null;
+  scene.traverse(function(o){
+   if(o.isMesh&&o.geometry&&o.geometry.parameters&&
+      o.geometry.parameters.width>1500&&o.material&&o.material.vertexColors)
+    terrain=o;
+  });
+  if(!terrain)return;
+  var S=512,c=document.createElement('canvas');c.width=c.height=S;
+  var g=c.getContext('2d');g.fillStyle='rgb(226,226,226)';g.fillRect(0,0,S,S);
+  for(var i=0;i<9000;i++){var x=Math.random()*S,y=Math.random()*S,l=4+Math.random()*6;
+   g.strokeStyle='rgba(52,66,40,'+(.25+Math.random()*.35)+')';
+   g.beginPath();g.moveTo(x,y);g.lineTo(x+(Math.random()-.5)*3,y-l);g.stroke();}
+  for(var j=0;j<4000;j++){var x2=Math.random()*S,y2=Math.random()*S;
+   g.strokeStyle='rgba(255,255,235,.25)';
+   g.beginPath();g.moveTo(x2,y2);g.lineTo(x2,y2-5);g.stroke();}
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(210,210);
+  if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  terrain.material.map=t;terrain.material.bumpMap=t;
+  terrain.material.bumpScale=.2;terrain.material.needsUpdate=true;
+  api._groundDone=true;api.stats.groundDetail=1;
+ }catch(e){api.lastError=String(e&&e.message||e).slice(0,140)}
+}
+setTimeout(groundDetail,5000);setInterval(groundDetail,15000);
 
 /* ---- gun grip: align holder to both hands, muzzle forward ----
    Holder origin = trigger grip. Position at right hand, aim the
@@ -186,6 +218,9 @@ api.updateScatter=updateScatter;
 if(typeof animateChar==="function"){
  var prevAnimate=animateChar;
  animateChar=function(ch,speed,t,aiming,knocked,opts){
+  opts=opts||{};
+  /* strafe sign was inverted in entity opts (audit): D gave strafeL */
+  if(opts.moveS)opts=Object.assign({},opts,{moveS:-opts.moveS});
   var r=prevAnimate(ch,speed,t,aiming,knocked,opts);
   if(api.enabled&&!knocked){
    locoLife(ch,speed,opts||{});

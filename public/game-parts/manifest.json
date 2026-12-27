@@ -2,9 +2,9 @@
   "game": "CIRCLE ROYALE",
   "version": "1.0",
   "encoding": "gzip+base64",
-  "bytes": 27698994,
-  "md5": "63ef62345f0beead4f793779883c48dd",
-  "sha256": "28b6f5f4199ad1705f7a3198912414d934f824a3fcbb3be83a0c47912e85b516",
+  "bytes": 27700706,
+  "md5": "b56e3b944ef5685e42176d1cb311b6e3",
+  "sha256": "332c505ca52d7a3391c3739931163dfed67a0b55cf2e55a45c924ba49a3f4bd8",
   "parts": [
     {
       "file": "part-00.b64",
@@ -80,7 +80,7 @@
     },
     {
       "file": "part-18.b64",
-      "chars": 65440
+      "chars": 66032
     }
   ]
 }
