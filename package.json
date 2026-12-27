@@ -1,14 +1,14 @@
 {
- "dependencies": {},
- "description": "CIRCLE ROYALE Version 1.0 real game: accounts, lobby, party, chat, voice, Admin HQ, real match sync",
- "main": "server.js",
- "name": "circle-royale-real",
- "scripts": {
-  "start": "node server.js",
-  "test": "node test.js && node test-match.js && node test-restart.js && node test-v470.js && node test-client-v470.js && node test-v491.js && node test-v500.js && node test-v100.js && node test-mixamo-v10.js && node test-axe-injured.js && node test-hq-fix.js && node test-pcfix.js"
- },
- "version": "1.0.0",
- "engines": {
-  "node": ">=18"
- }
+  "dependencies": {},
+  "description": "CIRCLE ROYALE Version 1.0 real game: accounts, lobby, party, chat, voice, Admin HQ, real match sync",
+  "main": "server.js",
+  "name": "circle-royale-real",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js && node test-match.js && node test-restart.js && node test-v470.js && node test-client-v470.js && node test-v491.js && node test-v500.js && node test-v100.js && node test-mixamo-v10.js && node test-injured.js && node test-hq-fix.js && node test-pcfix.js && node test-gunfix.js && node test-holder-height.js && node test-v100-fix.js && node test-audit-addendum.js && node test-glide-glass-fix.js && node test-slice1.js && node test-slice2.js && node test-slice3.js && node test-slice4.js && node test-slice5.js && node test-slice6.js && node test-slice7.js && node test-slice8.js && node test-slice9.js && node test-slice10.js && node test-horse-slice.js && node test-slice11.js && node test-slice12.js && node test-final-a.js && node test-final-b.js && node test-island-ref.js && node test-slice13.js && node test-animfix.js && node test-viper.js && node test-thunder.js && node test-hornet.js && node test-longshot.js && node test-sidearm.js && node test-havoc.js && node test-blizzard.js && node test-frostbite.js && node test-peppermint.js && node test-icicle.js && node test-snowball.js && node test-final-qa.js && node test-charpolish.js && node test-slice14.js && node test-slice15.js && node test-slice16.js && node test-slice17.js && node test-overhaul.js && node test-batch4.js && node test-batch5.js && node test-lineup-models.js && node test-deep-polish-anim.js && node test-deep-polish-world.js && node test-deep-polish-fixes.js && node test-stairs-map.js && node test-redesign-stairs.js && node test-redesign-island.js && node test-redesign-map.js && node test-season1-slice1.js && node test-season1-slice2.js && node test-season1-slice3.js && node test-season1-slice4.js && node test-art-slice-a.js && node test-char-v6.js && node test-lobby-settings-hud.js && node test-leveling-banner-map.js && node test-collision-plus.js && node test-audio-slice.js && node test-perf-slice.js && node test-premium-island.js && node test-haven-v4.js && node test-all10-skins.js && node test-island-overhaul.js && node test-no-emotes.js && node test-v5-skins.js && node test-premium-anim-layer.js && node test-size-shrink.js && node test-final-qa-fix.js && node test-split-game.js"
+  },
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=18"
+  }
 }

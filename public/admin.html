@@ -105,7 +105,7 @@ let pinnedBase=null;
 const base=()=>pinnedBase||$("server").value.trim().replace(/\/+$/,"");
 async function api(path,opts={}){
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),70000);
-  let r;try{r=await fetch(base()+path,{...opts,signal:ctl.signal,headers:{"Content-Type":"application/json",
+  let r;try{r=await fetch(base()+path,{...opts,signal:ctl.signal,keepalive:!!opts.keepalive,headers:{"Content-Type":"application/json",
     ...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}})}
   catch(e){clearTimeout(to);throw new Error(e.name==="AbortError"?"Server took too long (free host waking?) — try again.":"Could not reach server — check connection/URL.")}
   clearTimeout(to);
@@ -199,7 +199,12 @@ async function refresh(){
     $("cMatches").textContent=data.matches.length;
     $("persistWarn").textContent=data.persistence&&data.persistence.warning?"⚠ "+data.persistence.warning:"";
     $("updated").textContent="updated "+new Date().toLocaleTimeString();
+    const _sy=window.scrollY,_sc={};
+    document.querySelectorAll(".scroll").forEach((el,i)=>_sc[i]=[el.scrollLeft,el.scrollTop]);
+    const _ae=document.activeElement&&document.activeElement.id;
     renderAccounts();renderReports();renderAppeals();renderMatches();renderStaff();renderAudit();
+    document.querySelectorAll(".scroll").forEach((el,i)=>{if(_sc[i]){el.scrollLeft=_sc[i][0];el.scrollTop=_sc[i][1]}});
+    if(window.scrollY!==_sy&&!_ae)window.scrollTo(0,_sy);
     if(data.server&&data.server.startedAt)try{localStorage.setItem("cr-hq-startedAt",String(data.server.startedAt))}catch(e){}
     autoSaveStatus();maybeAutoRestore();
   }catch(e){
@@ -214,14 +219,19 @@ function gateBackupButtons(){
 }
 function loadAutoSlot(key){try{const r=JSON.parse(localStorage.getItem(key)||"null");
   return r&&r.backup&&r.backup.accounts?r:null}catch(e){return null}}
-function loadAuto(){ /* fuller slot wins; newest breaks ties (v5) */
+function autoScore(r){if(!r)return[-1,-1,-1];const b=r.backup||{};
+  const mod=b.moderation||{};
+  const rich=(mod.reports||[]).length+(mod.appeals||[]).length+
+   Object.keys(b.staff||{}).length;
+  return[backupPlayers(r),r.savedAt||0,rich]} /* fuller, then NEWER (deleted staff/resolved reports must not resurrect) */
+function loadAuto(){
   const a=loadAutoSlot(AUTO_KEY),b=loadAutoSlot(AUTO_KEY_B);
-  const score=r=>r?backupPlayers(r)*1000000+(r.savedAt||0)/1000:-1;
-  if(a&&b)return score(b)>score(a)?b:a;
+  if(a&&b){const sa=autoScore(a),sb=autoScore(b);
+    for(let i=0;i<3;i++){if(sb[i]!==sa[i])return sb[i]>sa[i]?b:a}return a}
   return a||b;}
 function allSavedUsernames(){const out=new Set();
   for(const k of [AUTO_KEY,AUTO_KEY_B]){const r=loadAutoSlot(k);
-    if(r)backupUsernames(r).forEach(n=>out.add(n))}
+    if(r&&(!r.serverUrl||r.serverUrl===base()))backupUsernames(r).forEach(n=>out.add(n))}
   return [...out]}
 function backupPlayers(b){return b&&b.backup&&b.backup.accounts?Object.keys(b.backup.accounts).length:0}
 function backupUsernames(b){return b&&b.backup&&b.backup.accounts
@@ -248,14 +258,15 @@ async function saveAutoBackupInner(manual){
   if(!hqReady()){await checkServer();
     if(!hqReady()){autoSaveStatus("⚠ Auto-save OFF — server health check has not confirmed the updated HQ server. Press Check Server.");return false}}
   try{
-    const d=await api("/api/admin/backup/export",{method:"POST",body:JSON.stringify({autosave:true})});
+    const d=await api("/api/admin/backup/export",{method:"POST",keepalive:!!window.__hqPageHide,body:JSON.stringify({autosave:true})});
     const startedAt=d.backup.serverStartedAt||(data&&data.server?data.server.startedAt:null);
     const prev=loadAuto();
     const newNames=new Set(Object.values(d.backup.accounts||{}).map(a=>a&&a.username).filter(Boolean));
     /* P1 identity guard: never overwrite a good save when ANY saved
        username is missing from the server snapshot (wiped restart,
        partial data) — counts alone can hide a swapped account set. */
-    const missing=allSavedUsernames().filter(n=>!newNames.has(n));
+    const newLower=new Set([...newNames].map(n=>String(n).toLowerCase()));
+    const missing=allSavedUsernames().filter(n=>!newLower.has(String(n).toLowerCase()));
     if(prev&&missing.length){
       if(!(manual&&confirm("⚠ "+missing.length+" saved account(s) are missing from the server ("+missing.slice(0,5).join(", ")+(missing.length>5?", …":"")+").\n\nAuto-save is keeping the good backup for restore. Overwrite it anyway? Only do this if you intentionally wiped/replaced the server."))){
         autoSaveStatus("⚠ Server is missing "+missing.length+" saved account(s) ("+missing.slice(0,3).join(", ")+") — keeping the good auto-save for restore. Owner/Admin sign-in auto-restores.");
@@ -286,9 +297,11 @@ async function restoreAutoBackup(manual){
   if(restoring)return false;restoring=true;
   try{
     autoSaveStatus("♻️ Server restarted — auto-importing "+backupPlayers(a)+" saved accounts…");
-    const other=[loadAutoSlot(AUTO_KEY),loadAutoSlot(AUTO_KEY_B)].filter(Boolean)
+    const other=[loadAutoSlot(AUTO_KEY),loadAutoSlot(AUTO_KEY_B)]
+      .filter(r=>r&&(!r.serverUrl||r.serverUrl===base()))
       .sort((x,y)=>(x.savedAt||0)-(y.savedAt||0));
-    const unionBackup=JSON.parse(JSON.stringify(a.backup));
+    const newest=other[other.length-1]||a;
+    const unionBackup=JSON.parse(JSON.stringify(newest.backup));
     unionBackup.accounts={};
     for(const slot of other)Object.assign(unionBackup.accounts,slot.backup.accounts||{});
     const d=await api("/api/admin/backup/import",{method:"POST",
@@ -309,13 +322,13 @@ async function maybeAutoRestore(){
   /* P1: restore when ANY saved username is missing, not only when
      the total count dropped or a restart was detected. */
   const serverNames=new Set((data.playerAccounts||data.accounts.filter(x=>!x.isBot&&x.kind!=="bot"))
-    .map(x=>x.username));
-  const missing=allSavedUsernames().filter(n=>!serverNames.has(n));
+    .map(x=>String(x.username).toLowerCase()));
+  const missing=allSavedUsernames().filter(n=>!serverNames.has(String(n).toLowerCase()));
   const crossServer=a.serverUrl&&a.serverUrl!==base();
   if(crossServer)autoSaveStatus("⚠ Auto-save belongs to "+a.serverUrl+" — not restoring into "+base()+".");
-  else if((missing.length||restarted)&&backupPlayers(a)>0&&me&&can("backupImport")){
+  else if(missing.length&&backupPlayers(a)>0&&me&&can("backupImport")){
     if(Date.now()-lastRestoreTry>15000){lastRestoreTry=Date.now();await restoreAutoBackup(false)}}
-  else if((missing.length||restarted)&&me)autoSaveStatus("⚠ Server reset/missing accounts — Owner/Admin sign-in auto-restores "+backupPlayers(a)+" saved accounts (merge).");
+  else if(missing.length&&me)autoSaveStatus("⚠ Server reset/missing accounts — Owner/Admin sign-in auto-restores "+backupPlayers(a)+" saved accounts (merge).");
 }
 async function handlePossibleRestart(e){
   // Admin sessions live in server memory: a restart kills the token.
@@ -359,8 +372,8 @@ async function profile(username){
     else if(hqReady()){try{const d=await api("/api/admin/account?username="+encodeURIComponent(username));a=d.account||a}catch(e){}}
     if(!a)throw new Error("No account named "+username);
     $("profile").innerHTML="<div class='card'><h3>"+esc(a.username)+" ("+(a.isBot?"BOT":"PLAYER")+")</h3>"+
-     "<p>Level "+a.level+" · XP "+a.xp+" · Wins "+a.wins+" · Elims "+a.elims+" · Matches "+a.matches+
-     " · Warnings "+(a.warnings||0)+"<br>Status: "+esc(a.status||(a.online?"Online":"Offline"))+
+     "<p>Level "+esc(a.level)+" · XP "+esc(a.xp)+" · Wins "+esc(a.wins)+" · Elims "+esc(a.elims)+" · Matches "+esc(a.matches)+
+     " · Warnings "+esc(a.warnings||0)+"<br>Status: "+esc(a.status||(a.online?"Online":"Offline"))+
      (a.createdAt?"<br>Created "+new Date(a.createdAt).toLocaleString():"")+
      (a.lastLogin?"<br>Last login "+new Date(a.lastLogin).toLocaleString():"")+
      "<br>Friends: "+esc((a.friendsList||[]).join(", ")||"—")+
@@ -376,15 +389,17 @@ async function act(kind,username,banned){
     body:JSON.stringify(kind==="ban"?{username,banned,reason}:{username,reason})});refresh()}
   catch(e){alert(e.message)}
 }
-function preserveInputs(fn){const vals={};let focus=null;
-  document.querySelectorAll("#tab-reports input,#tab-appeals input,#tab-staff input,#tab-staff select").forEach(i=>{vals[i.id]=i.value;if(document.activeElement===i)focus=i.id});
+function preserveInputs(fn){const vals={};let focus=null,sel=null;
+  document.querySelectorAll("#tab-reports input,#tab-appeals input,#tab-staff input,#tab-staff select").forEach(i=>{vals[i.id]=i.value;
+    if(document.activeElement===i){focus=i.id;try{sel=[i.selectionStart,i.selectionEnd]}catch(e){}}});
   fn();Object.entries(vals).forEach(([id,v])=>{const el=$(id);if(el)el.value=v});
-  if(focus&&$(focus))$(focus).focus();}
+  if(focus&&$(focus)){$(focus).focus({preventScroll:true});
+    if(sel)try{$(focus).setSelectionRange(sel[0],sel[1])}catch(e){}}}
 function evidenceHtml(r){const e=r.evidence;if(!e)return"<p><small>No evidence attached.</small></p>";
   const st=e.stats||{},ac=e.antiCheat||{};
-  let h="<p><small>Evidence: elims "+(st.elims??"—")+" · accuracy "+(st.accuracy??"—")+"% · headshots "+(st.headshotPct??"—")+"% · damage "+(st.damage??"—")+(e.matchTime?" · match time "+esc(e.matchTime):"")+"</small></p>";
-  if(ac.flags&&ac.flags.length)h+="<p class='warn'>⚠ Anti-cheat flags: "+ac.flags.map(f=>esc(f.kind)+": "+esc(f.detail)).join("; ")+"</p>";
-  if(e.events&&e.events.length)h+="<pre>"+esc(e.events.join("\n"))+"</pre>";
+  let h="<p><small>Evidence: elims "+esc(st.elims??"—")+" · accuracy "+esc(st.accuracy??"—")+"% · headshots "+esc(st.headshotPct??"—")+"% · damage "+esc(st.damage??"—")+(e.matchTime?" · match time "+esc(e.matchTime):"")+"</small></p>";
+  if(Array.isArray(ac.flags)&&ac.flags.length)h+="<p class='warn'>⚠ Anti-cheat flags: "+ac.flags.map(f=>esc(f.kind)+": "+esc(f.detail)).join("; ")+"</p>";
+  if(Array.isArray(e.events)&&e.events.length)h+="<pre>"+esc(e.events.map(String).join("\n"))+"</pre>";
   return h+"<details><summary>Raw evidence</summary><pre>"+esc(JSON.stringify(e,null,1))+"</pre></details>"}
 function renderReports(){preserveInputs(()=>{
   const open=data.reports.filter(r=>!r.status||r.status==="open");
@@ -518,8 +533,8 @@ try{const _t=sessionStorage.getItem("cr-hq-token"),_m=sessionStorage.getItem("cr
  if(_t&&_m&&_p){token=_t;me=JSON.parse(_m);pinnedBase=_p;$("server").value=_p;$("server").disabled=true;$("loginCard").classList.add("hidden");$("dash").classList.remove("hidden");
  $("who").textContent="Signed in: "+me.name+" ("+me.role+")";gateBackupButtons();
  (async()=>{await checkServer();await refresh();timer=setInterval(refresh,3000);await maybeAutoRestore();startAutoSave()})()}}catch(e){}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)saveAutoBackup(false);else{refresh();saveAutoBackup(false)}});
-window.addEventListener("pagehide",()=>saveAutoBackup(false));
+document.addEventListener("visibilitychange",()=>{if(document.hidden){window.__hqPageHide=true;saveAutoBackup(false)}else{refresh();saveAutoBackup(false)}});
+window.addEventListener("pagehide",()=>{window.__hqPageHide=true;saveAutoBackup(false)});
 ["pin","key"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")loginOwner()}));
 ["email","code"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")loginStaff()}));
 checkServer();
