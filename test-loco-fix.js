@@ -1,0 +1,14 @@
+const fs=require('fs');
+const layer=fs.readFileSync(__dirname+'/loco-camera-ground-fix-layer.js','utf8');
+const html=fs.readFileSync(__dirname+'/public/game.html','utf8');
+let pass=0,fail=0;const ok=(c,m)=>{c?pass++:fail++;console.log(c?'ok':'FAIL',m)};
+ok(html.includes('__crLocoFix'),'layer in game.html');
+ok(layer.includes('input.pitch=cl(input.pitch,-.62,.72)'),'pitch clamp no top-down');
+ok(layer.includes('ads?2.0')&&layer.includes(':3.0'),'camera 3.0m / ADS 2.0m');
+ok(layer.includes('alignGun'),'gun align both hands');
+ok(layer.includes('locoLife'),'loco lean/bob');
+ok(layer.includes('InstancedMesh')&&layer.includes('updateScatter'),'ground scatter ring');
+ok(layer.includes('floorRatio')&&layer.includes('anisotropy'),'blur floor + aniso');
+ok(!/emote|dance/i.test(layer),'no emotes added');
+console.log(`loco-fix ${pass}/${pass+fail}`);
+process.exit(fail?1:0);
