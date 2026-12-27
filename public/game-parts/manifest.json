@@ -2,9 +2,9 @@
   "game": "CIRCLE ROYALE",
   "version": "1.0",
   "encoding": "gzip+base64",
-  "bytes": 14548074,
-  "md5": "f643d247300e89947cd9f2e3340409b1",
-  "sha256": "d453b96dbe6fbd5df66bf65c50a60a24e988be3c835d1ac368fbbc300e4be7a8",
+  "bytes": 27673730,
+  "md5": "33b953d5d1f2ee78d917b5eca6fa4318",
+  "sha256": "7ac3924d3e3825383b60d69bd5ee23a7f199fbcf261fc8c1e5f90f0c43a9b667",
   "parts": [
     {
       "file": "part-00.b64",
@@ -40,7 +40,47 @@
     },
     {
       "file": "part-08.b64",
-      "chars": 1352600
+      "chars": 1400000
+    },
+    {
+      "file": "part-09.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-10.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-11.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-12.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-13.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-14.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-15.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-16.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-17.b64",
+      "chars": 1400000
+    },
+    {
+      "file": "part-18.b64",
+      "chars": 54664
     }
   ]
 }
